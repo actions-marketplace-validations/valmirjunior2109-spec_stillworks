@@ -8,7 +8,7 @@ import { DEFAULT_CONFIG_FILE, UsageError, isExampleConfig, loadConfig } from "./
 import { writeReport } from "./report.js";
 import { runJourneys, type RunResult } from "./runner.js";
 import { PACKAGE_ROOT } from "./setup.js";
-import { MAX_EXTRA_PAGES, discover, pickPages, smokeConfig } from "./smoke.js";
+import { discover, pickPages, smokeConfig, splitLinks } from "./smoke.js";
 
 /**
  * `stillworks mcp`: an MCP server, so Claude Code, Cursor and other agents can check the app themselves
@@ -105,6 +105,16 @@ async function reachable(url: string, hosted = false) {
 
 function summary(result: RunResult, noun: "page" | "journey"): string {
   const failed = result.journeys.filter((j) => j.status === "failed");
+  if (noun === "page") {
+    const { pages, links } = splitLinks(result.journeys);
+    if (links) {
+      const broken = pages.filter((j) => j.status === "failed").length;
+      const total = `${pages.length} page${pages.length === 1 ? "" : "s"}`;
+      if (!failed.length) return `stillworks: all ${total} and ${links.name} passed.`;
+      const parts = [broken ? `${broken} of ${total} failed` : "", links.status === "failed" ? "some links lead to a page that doesn't work" : ""].filter(Boolean);
+      return `stillworks: ${parts.join(", and ")} (${failed.map((j) => j.name).join(", ")}). Read the report below and fix the root cause.`;
+    }
+  }
   const ran = result.journeys.filter((j) => j.status !== "skipped").length;
   const plural = (n: number) => `${n} ${noun}${n === 1 ? "" : "s"}`;
   return failed.length
@@ -140,7 +150,7 @@ async function checkApp(args: Record<string, unknown>, options: McpOptions): Pro
   // a redirect can point somewhere else: the page we ended on must be public too
   if (hosted) await assertPublicURL(finalURL.href);
   const startPath = `${finalURL.pathname}${finalURL.search}` || "/";
-  const config = smokeConfig(startPath, pickPages(links, finalURL, MAX_EXTRA_PAGES));
+  const config = smokeConfig(startPath, pickPages(links, finalURL));
   // hosted: every call gets its own folder, removed afterwards (nothing from one app is kept, or seen by the next)
   const outDir = hosted ? mkdtempSync(join(tmpdir(), "stillworks-")) : OUT_DIR;
   try {

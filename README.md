@@ -21,7 +21,7 @@ Claude Code, Cursor and Codex write code fast. The code compiles, passes lint an
 </p>
 <!-- To re-record the GIF, see assets/RECORDING.md -->
 
-**Want it to run by itself on every PR, with regression diffs?** [Join Publishub early access →](https://getpublishub.com/?utm_source=gh_readme_top#early-access) (free waitlist, coming soon)
+**stillworks is the open-source engine behind [Publishub](https://getpublishub.com/?utm_source=gh_readme_top)**: check that your AI-built app still works, before your users do. No terminal? **Publishub Check** tests your deployed app free in the browser, and **Publishub Monitor** re-checks it every day and emails you only when something new breaks (beta). Login, sign-up and checkout journeys set up for you are in development: [reserve a Founding Customer spot, $0 today →](https://getpublishub.com/founding?utm_source=gh_readme_top)
 
 ## Quickstart
 
@@ -44,7 +44,7 @@ npx stillworks run --url http://localhost:3000   # runs every journey in a real 
 
 Both exit with code `1` when something breaks. Open `verify-report/REPORT.md` and paste it into your agent.
 
-> **No terminal?** If you build with Lovable, Bolt or v0, [check your deployed app online, free](https://getpublishub.com/check?utm_source=gh_readme_check): same idea, in your browser, no install.
+> **No terminal?** If you build with Lovable, Bolt or v0, [check your deployed app online with Publishub Check, free](https://getpublishub.com/check?utm_source=gh_readme_check): same idea, in your browser, no install. From the report you can turn on a daily check.
 
 Works on macOS, Linux and Windows with Node.js 20 or newer.
 
@@ -147,7 +147,8 @@ More in [recipes/](recipes/README.md).
 ## Use it with your agent
 
 **Claude Code**
-- `npx stillworks init --claude` adds a `/verify` command: Claude runs the journeys, reads the report, fixes the bug and runs them again.
+- **Plugin (one step):** `/plugin marketplace add valmirjunior2109-spec/stillworks`, then `/plugin install stillworks@stillworks`. It adds the `/verify` command and the MCP server. [Details](integrations/claude-code-plugin/README.md)
+- Or `npx stillworks init --claude` adds a `/verify` command: Claude runs the journeys, reads the report, fixes the bug and runs them again.
 - To check automatically every time Claude finishes, add the [Stop hook](integrations/claude-code/README.md). It skips turns where no file changed and never blocks Claude when the app isn't running.
 
 **As an MCP server (Claude Code, Cursor, VS Code, Windsurf, Codex, Lovable, Bolt, Replit…):** your agent gets two tools, `check_app` (zero setup, read-only) and `run_journeys` (your `journeys.config.ts`), and calls them itself after a change.
@@ -197,27 +198,28 @@ It's a static image: it says your app is tested with stillworks, not that the la
 
 If a step times out and the page logged no errors and no request failed, the journey's selector probably doesn't match the page (different text, a button instead of a link, content that loads later). The terminal and `REPORT.md` say so, and tell your agent to check the screenshot before changing the app.
 
-## Want this automatic on every change?
+## Want someone else to run it?
 
 `stillworks` runs your journeys and writes the report on your machine, when you ask. That part is free and open source, for good.
 
-**[Publishub](https://getpublishub.com/?utm_source=gh_readme)** is building the version that runs by itself. It's coming soon, and nothing below is available yet:
+You can already run it on every PR yourself with the GitHub Action. **[Publishub](https://getpublishub.com/?utm_source=gh_readme)** is the hosted side, for when you'd rather not set up and maintain it, or don't have a terminal at all (Lovable, Bolt, v0). Part of it is available today; the rest is marked as planned:
 
-| | stillworks (open source) | Publishub (coming soon) |
+| | stillworks (open source) | Publishub |
 | --- | --- | --- |
-| Run journeys in a real browser | ✅ | planned |
-| Screenshots, console errors, failed requests | ✅ | planned |
-| Report written as a prompt for your agent | ✅ | planned |
+| Check public pages in a real browser, zero setup | ✅ `npx stillworks check` | ✅ Publishub Check, free, in the browser |
+| Report written as a prompt for your agent | ✅ | ✅ |
+| Run your sign-up, login and checkout journeys | ✅ you write them | planned, set up with you |
 | Runs on your machine and in your CI | ✅ | — |
-| Compares with your last working version (regression diffs) | — | planned |
-| History of every run | — | planned |
-| Hosted runs on every change and every PR | — | planned |
-| Bug reports sent straight to your agent | — | planned |
+| Checks every day, emails only when something new breaks | — | ✅ Publishub Monitor (public pages, beta) |
+| Compared with the previous run | — | ✅ public pages · planned for journeys |
+| Journeys checked every hour on your live app, read-only by default | — | planned |
+| Journeys set up with you, 1:1, no terminal or CI needed | — | planned (Founding Customers) |
 
-Two ways in:
+Three ways in:
 
-- **[Join the free waitlist →](https://getpublishub.com/?utm_source=gh_readme#early-access)** Product updates and an email when it launches. No payment.
-- **[Become a Founding Customer →](https://getpublishub.com/?utm_source=gh_founding#pricing)** $0 today, then $19/month only once Publishub launches. You lock in the founding price, get early and priority access, and help decide what Publishub checks. You get at least 7 days' notice before the first charge, you can cancel any time before it, and the first payment is refundable within 14 days.
+- **[Check your app free →](https://getpublishub.com/check?utm_source=gh_readme)** Publishub Check, then turn on the daily Publishub Monitor from the report.
+- **[Join the free waitlist →](https://getpublishub.com/?utm_source=gh_readme#early-access)** Product updates and an email when the journeys launch. No payment.
+- **[Become a Founding Customer →](https://getpublishub.com/founding?utm_source=gh_founding)** $0 today, then $19/month only once Publishub's journey checks launch. You lock in the founding price, get early and priority access, help decide what Publishub checks, and the founder sets up your journeys with you, for your app. You get at least 7 days' notice before the first charge, you can cancel any time before it, and the first payment is refundable within 14 days.
 
 ## CLI
 
@@ -233,17 +235,17 @@ npx stillworks mcp
 ```
 
 - **Exit codes:** `0` every journey (or page) passed · `1` one failed · `2` setup problem (no config, app not reachable, unknown journey).
-- **`check`** needs no config. It opens the URL plus up to 6 pages linked from it, and runs four read-only steps on each: open the page, see it isn't an error screen, no JavaScript crash, no 5xx from your app.
+- **`check`** needs no config. It opens the URL plus up to 6 pages linked from it, and runs four read-only steps on each: open the page (it must not reload forever), see it isn't an error screen, no JavaScript crash, no 5xx from your app. Then it takes a quick look at up to 20 other links on the start page, to find the ones that lead to a broken page. React hydration mismatches are listed in the report but don't fail the check, because React redraws the page by itself.
 - **`--channel`** uses a Chrome or Edge you already have instead of downloading Chromium.
 - **`--header`** sends a header to your app's origin only, never to third parties. Use it for things like `x-vercel-protection-bypass`.
 
 ### Privacy and the one promo line
 
 - **No telemetry.** `stillworks` collects nothing and sends nothing anywhere. The only network requests it makes are to the URL you check. Chromium is downloaded by Playwright when you run `install`.
-- At the end of `run`, it prints one line about Publishub: `Want this on every AI change, with regression diffs? → https://getpublishub.com/?utm_source=gh_cli`. `init` prints a similar line once, at the end of setup.
+- At the end of `run` and `check`, it prints one line about Publishub. When something broke, it says Publishub will watch these flows on your live app every hour and alert you, and links to the Founding Customers offer (`utm_source=gh_cli_fail`). When everything passed, it links to early access (`utm_source=gh_cli`). `init` prints a similar line once, at the end of setup.
   - Turn it off with `--no-promo` or `NO_PUBLISHUB_PROMO=1`.
   - The Claude Code hook never prints it.
-  - `REPORT.md` ends with a one-line footer linking to Publishub.
+  - `REPORT.md` ends with a one-line footer linking to Publishub (a different one when something failed).
 
 ## Try it on the demo app
 
@@ -266,4 +268,4 @@ If stillworks caught a bug for you, a ⭐ on the repo helps other people buildin
 
 ## License
 
-[MIT](LICENSE). Made by the team building [Publishub](https://getpublishub.com/?utm_source=gh_readme).
+[MIT](LICENSE). stillworks is the open-source engine behind [Publishub](https://getpublishub.com/?utm_source=gh_readme): check that your AI-built app still works, before your users do.

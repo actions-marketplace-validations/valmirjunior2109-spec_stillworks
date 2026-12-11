@@ -2,6 +2,22 @@
 
 All notable changes to stillworks. Versions follow [semver](https://semver.org/); every version is on [npm](https://www.npmjs.com/package/stillworks).
 
+## Unreleased
+
+### Added
+
+- **Claude Code plugin:** `/plugin marketplace add valmirjunior2109-spec/stillworks`, then `/plugin install stillworks@stillworks`, adds the `/verify` command and the MCP server in one step ([integrations/claude-code-plugin](integrations/claude-code-plugin/README.md)). When releasing, bump the version in `integrations/claude-code-plugin/.claude-plugin/plugin.json` too (a unit test checks it).
+
+- **`check` looks at the other links too.** After the start page and the 6 key pages, it opens up to 20 more links from the start page, 4 at a time, and fails when one answers 404 or 5xx, shows a "not found" screen (even with status 200) or keeps reloading itself. The report lists every broken one.
+- **`check` spots pages that reload forever**, and says so right away instead of timing out.
+
+### Changed
+
+- **React hydration mismatches no longer fail `check`.** React redraws the page by itself and visitors rarely notice. They're still listed with the console errors in the report.
+- "Not found" screens are matched more strictly, so an article called "How to fix 404 errors" isn't taken for one.
+- The Publishub lines in the CLI, `REPORT.md` and the README now describe what the hosted version adds over the GitHub Action you can already run for free: hourly checks on your live app, alerts, journeys set up 1:1 by the founder and no terminal or CI needed. Same URLs and UTMs; still off with `--no-promo` or `NO_PUBLISHUB_PROMO=1`.
+- The one Publishub line after `run` and `check` now depends on the result. When a journey or page failed, it says Publishub will run these journeys on every PR before deploy and links to the Founding Customers offer (`utm_source=gh_cli_fail`). When everything passed, it links to early access (`utm_source=gh_cli`). `REPORT.md` gets a matching footer (`gh_report_fail` / `gh_report`). Still one line, still off with `--no-promo` or `NO_PUBLISHUB_PROMO=1`.
+
 ## 0.1.7 (2026-11-24)
 
 ### Added

@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { baseURLSource, isLocalURL, parseHeaders, resolveBaseURL } from "../dist/args.js";
 import { UsageError, isExampleConfig, loadErrorMessage, validateConfig } from "../dist/config.js";
 import { addDevCommand, hasLocalPackage, nextSteps } from "../dist/setup.js";
-import { CLI_PROMO, INIT_PROMO, REPORT_PROMO_URL, shouldShowPromo } from "../dist/promo.js";
+import { CLI_FAIL_PROMO, CLI_PROMO, INIT_PROMO, REPORT_FAIL_PROMO_URL, REPORT_PROMO_URL, cliPromo, shouldShowPromo } from "../dist/promo.js";
 import { BADGE_MARKDOWN, looksLikeJourneyProblem, renderReport } from "../dist/report.js";
 import { cleanError, slug } from "../dist/runner.js";
-import { looksLikeErrorScreen, pickPages, smokeConfig } from "../dist/smoke.js";
+import { isHydrationError, looksLikeErrorScreen, pickPages, smokeConfig, splitLinks } from "../dist/smoke.js";
 
 const cwd = process.cwd();
 const failedRun = {
@@ -50,11 +50,13 @@ test("a failed run reads as a prompt for the agent", () => {
   assert.match(md, /\| signup \| ❌ failed \| 2\/4 \|/);
 });
 
-test("the report ends with the gh_report footer", () => {
-  const md = renderReport(failedRun, { cwd }).trimEnd();
-  const last = md.split("\n").at(-1);
-  assert.ok(last.includes(REPORT_PROMO_URL), last);
-  assert.ok(REPORT_PROMO_URL.includes("utm_source=gh_report"));
+test("the report footer depends on the result: gh_report_fail when something broke, gh_report when it all passed", () => {
+  const failedLast = renderReport(failedRun, { cwd }).trimEnd().split("\n").at(-1);
+  assert.ok(failedLast.includes(REPORT_FAIL_PROMO_URL), failedLast);
+  assert.ok(REPORT_FAIL_PROMO_URL.includes("utm_source=gh_report_fail"));
+  const passedLast = renderReport({ ...failedRun, journeys: [failedRun.journeys[1]] }, { cwd }).trimEnd().split("\n").at(-1);
+  assert.ok(passedLast.includes(REPORT_PROMO_URL), passedLast);
+  assert.ok(!passedLast.includes("gh_report_fail"), passedLast);
 });
 
 test("a passing run says so and asks for nothing", () => {
@@ -64,7 +66,10 @@ test("a passing run says so and asks for nothing", () => {
 });
 
 test("promo line: on by default, off with --no-promo or NO_PUBLISHUB_PROMO", () => {
-  assert.ok(CLI_PROMO.includes("https://getpublishub.com/?utm_source=gh_cli"));
+  assert.ok(CLI_PROMO.includes("https://getpublishub.com/?utm_source=gh_cli#"));
+  assert.ok(CLI_FAIL_PROMO.includes("https://getpublishub.com/?utm_source=gh_cli_fail"));
+  assert.equal(cliPromo(true), CLI_FAIL_PROMO);
+  assert.equal(cliPromo(false), CLI_PROMO);
   assert.ok(INIT_PROMO.includes("https://getpublishub.com/?utm_source=gh_init"));
   assert.equal(shouldShowPromo(false, {}), true);
   assert.equal(shouldShowPromo(true, {}), false);
@@ -215,6 +220,20 @@ test("check spots SPA not-found screens and blank pages, not normal ones", () =>
   assert.match(looksLikeErrorScreen("Page Not Found", "", "Go home"), /not found/);
   assert.match(looksLikeErrorScreen("My app", "", "   "), /blank/);
   assert.equal(looksLikeErrorScreen("Pricing · My app", "Simple pricing", "Pro plan $19/month"), undefined);
+  for (const heading of ["Oops! Page not found", "Sorry, this page could not be found.", "This page doesn't exist", "Error 404"]) {
+    assert.match(looksLikeErrorScreen("My app", heading, "Go back home"), /not found/, heading);
+  }
+  assert.match(looksLikeErrorScreen("Page not found | My app", "", "Go back home"), /not found/);
+  // pages about errors, not error pages
+  assert.equal(looksLikeErrorScreen("How to fix 404 errors | Blog", "How to fix 404 errors", "Broken links cost you visitors."), undefined);
+  assert.equal(looksLikeErrorScreen("404 explained", "404 explained", "word ".repeat(1000)), undefined);
+});
+
+test("check doesn't count React hydration mismatches as crashes", () => {
+  assert.ok(isHydrationError("Minified React error #418; visit https://react.dev/errors/418 for the full message"));
+  assert.ok(isHydrationError("Hydration failed because the server rendered HTML didn't match the client."));
+  assert.ok(!isHydrationError("Minified React error #310; visit https://react.dev/errors/310"));
+  assert.ok(!isHydrationError("Cannot read properties of undefined (reading 'map')"));
 });
 
 test("check builds one read-only journey per page", () => {
@@ -223,6 +242,12 @@ test("check builds one read-only journey per page", () => {
   assert.deepEqual(config.journeys[1].steps.map((s) => s.name), ["Open /pricing", "Show the page, not an error screen", "No JavaScript crash", "No server errors from your app"]);
   assert.equal(config.timeout, 5000);
   assert.equal(smokeConfig("/app", []).journeys[0].name, "/app");
+  // after the 6 key pages, the rest share one quick journey
+  const many = smokeConfig("/", Array.from({ length: 9 }, (_, i) => `/p${i}`));
+  assert.equal(many.journeys.length, 8);
+  assert.equal(many.journeys[7].name, "3 other links");
+  assert.equal(splitLinks(many.journeys).pages.length, 7);
+  assert.equal(splitLinks(many.journeys).links, many.journeys[7]);
 });
 
 test("init suggests a prompt so the agent writes the journeys", () => {
@@ -243,4 +268,19 @@ test("hosted mode: private, loopback, link-local and mapped addresses are never 
   for (const host of ["localhost", "app.localhost", "metadata.google.internal", "printer.local", "127.0.0.1", "[::1]"]) {
     assert.equal(await isPublicHost(host), false, host);
   }
+});
+
+test("the Claude Code plugin stays in sync with the package", () => {
+  const root = new URL("..", import.meta.url);
+  const read = (path) => readFileSync(new URL(path, root), "utf8");
+  const pkg = JSON.parse(read("package.json"));
+  const plugin = JSON.parse(read("integrations/claude-code-plugin/.claude-plugin/plugin.json"));
+  assert.equal(plugin.version, pkg.version, "bump integrations/claude-code-plugin/.claude-plugin/plugin.json with package.json");
+  assert.equal(
+    read("integrations/claude-code-plugin/commands/verify.md"),
+    read("integrations/claude-code/commands/verify.md"),
+    "the plugin's /verify and the one init --claude copies must be the same file",
+  );
+  const marketplace = JSON.parse(read(".claude-plugin/marketplace.json"));
+  assert.equal(marketplace.plugins[0].source, "./integrations/claude-code-plugin");
 });

@@ -1,6 +1,7 @@
 // Runs the real CLI, in a real browser, against examples/demo-app. Needs Chromium: npx stillworks install
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -210,6 +211,43 @@ test("check: a missing page, a JavaScript crash and a 500 from the API fail it, 
   assert.match(report, /Cannot read properties of undefined \(reading 'mount'\)/);
   assert.match(report, /POST \/api\/plan → 500/);
   assert.match(report, /npx stillworks check /);
+});
+
+test("check: finds 404s drawn with status 200 and reload loops, and lets hydration mismatches pass", async () => {
+  const keys = ["signup", "login", "pricing", "dashboard", "contact", "demo"];
+  const others = ["about", "terms", "privacy", "loading", "fix-404-errors", "members"];
+  const html = (title, body) => `<!doctype html><title>${title}</title>${body}`;
+  const draw = (text, ms = 0) => `<div id="r"></div><script>setTimeout(() => { r.innerHTML = "<h1>${text}</h1><p>Some text</p>"; }, ${ms});</script>`;
+  const pages = {
+    "/": html("Home", [...keys, ...others].map((p) => `<a href="/${p}">${p}</a>`).join(" ")),
+    "/login": html("Log in", `<h1>Log in</h1><script>location.replace(location.href);</script>`),
+    "/pricing": html("Pricing", `<h1>Pricing</h1><script>throw new Error("Minified React error #418; visit https://react.dev/errors/418");</script>`),
+    "/terms": html("My app", draw("404") + "<p>Oops! Page not found</p>"),
+    "/privacy": html("Privacy", `<h1>Privacy</h1><script>location.replace(location.href);</script>`),
+    // "not found" for a moment, until the data arrives
+    "/loading": html("Item", `<h1>Not found</h1><script>setTimeout(() => { document.querySelector("h1").textContent = "Blue chair"; }, 900);</script>`),
+    "/fix-404-errors": html("How to fix 404 errors", "<h1>How to fix 404 errors</h1><p>Check your links.</p>"),
+  };
+  const server = createServer((request, response) => {
+    const path = request.url;
+    response.writeHead(path === "/members" ? 403 : 200, { "content-type": "text/html" });
+    response.end(pages[path] ?? html(path, `<h1>${path.slice(1)}</h1><p>Some text</p>`));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const result = await cli(["check", `http://127.0.0.1:${server.address().port}`, "--no-promo"]);
+    assert.equal(result.code, 1, result.stdout);
+    assert.match(result.stdout, /and a quick look at 6 other links/);
+    assert.match(result.stdout, /\/login .*failed at step 1\/4/);
+    assert.match(result.stdout, /✓ \/pricing/);
+    assert.match(result.stdout, /1 of 7 pages have a problem, and some links lead to a page that doesn't work/);
+    const report = readFileSync(join(project, "verify-report", "REPORT.md"), "utf8");
+    assert.match(report, /keeps reloading itself/);
+    assert.match(report, /2 of 6 links lead to a page that doesn't work: \/terms shows a "not found" screen \| \/privacy keeps reloading itself/);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });
 
 test("mcp: an agent lists the tools and runs check_app over stdio", async () => {

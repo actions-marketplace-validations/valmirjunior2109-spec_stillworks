@@ -6,12 +6,12 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { baseURLSource, isLocalURL, parseHeaders, resolveBaseURL } from "./args.js";
 import { DEFAULT_CONFIG_FILE, UsageError, isExampleConfig, loadConfig } from "./config.js";
-import { CLI_PROMO, INIT_PROMO, shouldShowPromo } from "./promo.js";
+import { INIT_PROMO, cliPromo, shouldShowPromo } from "./promo.js";
 import { looksLikeJourneyProblem, toReportPath, writeReport } from "./report.js";
 import { runJourneys, type JourneyResult } from "./runner.js";
 import { serveMcp } from "./mcp.js";
 import { serveMcpHttp } from "./mcp-http.js";
-import { MAX_EXTRA_PAGES, discover, pickPages, smokeConfig } from "./smoke.js";
+import { MAX_EXTRA_PAGES, discover, pickPages, smokeConfig, splitLinks } from "./smoke.js";
 import { INTEGRATIONS, PACKAGE_ROOT, init, installBrowser, nextSteps, type Integration } from "./setup.js";
 
 const HELP = `stillworks: your AI writes the code, this checks it still works.
@@ -151,13 +151,13 @@ async function main(argv: string[]): Promise<number> {
     const target = rest[0] ?? values.url;
     if (!target) throw new UsageError("Which app should I check? Run: npx stillworks check https://your-app.com (or http://localhost:3000)");
     const outcome = await quickCheck(target, run);
-    if (shouldShowPromo(values["no-promo"])) console.log(`\n${dim(CLI_PROMO)}`);
+    if (shouldShowPromo(values["no-promo"])) console.log(`\n${dim(cliPromo(Boolean(outcome.failed)))}`);
     return outcome.failed ? 1 : 0;
   }
 
   if (command === "run") {
     const outcome = await check(run, { quiet: false });
-    if (shouldShowPromo(values["no-promo"])) console.log(`\n${dim(CLI_PROMO)}`);
+    if (shouldShowPromo(values["no-promo"])) console.log(`\n${dim(cliPromo(Boolean(outcome.failed)))}`);
     return outcome.failed ? 1 : 0;
   }
 
@@ -249,10 +249,12 @@ async function quickCheck(target: string, input: CheckInput) {
 
   const { finalURL, links } = await discover(url, { channel: input.channel, headed: input.headed, headers: input.headers, timeout: input.timeout });
   const startPath = `${finalURL.pathname}${finalURL.search}` || "/";
-  const pages = pickPages(links, finalURL, MAX_EXTRA_PAGES);
-  const config = smokeConfig(startPath, pages, input.timeout);
+  const paths = pickPages(links, finalURL);
+  const pages = paths.slice(0, MAX_EXTRA_PAGES);
+  const others = paths.length - pages.length;
+  const config = smokeConfig(startPath, paths, input.timeout);
   if (process.stdout.isTTY) process.stdout.write("\u001b[1A\r\u001b[2K");
-  console.log(dim(`  ${pages.length ? `${1 + pages.length} pages: ${[startPath, ...pages].join("  ")}` : `1 page: ${startPath} (no other pages linked from it)`}\n`));
+  console.log(dim(`  ${pages.length ? `${1 + pages.length} pages: ${[startPath, ...pages].join("  ")}${others ? `  and a quick look at ${others} other ${others === 1 ? "link" : "links"}` : ""}` : `1 page: ${startPath} (no other pages linked from it)`}\n`));
 
   const width = Math.max(...config.journeys.map((j) => j.name.length));
   const live = Boolean(process.stdout.isTTY);
@@ -274,17 +276,21 @@ async function quickCheck(target: string, input: CheckInput) {
 
   const rerun = ["npx stillworks check", url, input.outDir !== "verify-report" ? `--out ${input.outDir}` : ""].filter(Boolean).join(" ");
   // the badge says "tested with stillworks": only for real journeys, not for this first look
-  const paths = writeReport(result, input.outDir, { rerun, badge: false });
+  const files = writeReport(result, input.outDir, { rerun, badge: false });
   const failed = result.journeys.filter((j) => j.status === "failed").length;
-  const ran = result.journeys.length;
-  const report = toReportPath(paths.markdown, process.cwd());
+  const split = splitLinks(result.journeys);
+  const ran = split.pages.length;
+  const brokenPages = split.pages.filter((j) => j.status === "failed").length;
+  const brokenLinks = split.links?.status === "failed";
+  const report = toReportPath(files.markdown, process.cwd());
 
   console.log("");
   if (failed) {
-    console.log(`${red(bold(`${failed} of ${ran} ${ran === 1 ? "page has" : "pages have"} a problem`))} ${dim(`· ${(result.durationMs / 1000).toFixed(1)}s`)}`);
+    const problems = [brokenPages ? `${brokenPages} of ${ran} ${ran === 1 ? "page has" : "pages have"} a problem` : "", brokenLinks ? "some links lead to a page that doesn't work" : ""].filter(Boolean).join(", and ");
+    console.log(`${red(bold(problems.charAt(0).toUpperCase() + problems.slice(1)))} ${dim(`· ${(result.durationMs / 1000).toFixed(1)}s`)}`);
     console.log(`Paste this into your agent: ${bold(report)}`);
   } else {
-    console.log(`${green(bold(`All ${ran} ${ran === 1 ? "page" : "pages"} look fine`))} ${dim(`· ${(result.durationMs / 1000).toFixed(1)}s`)}`);
+    console.log(`${green(bold(`All ${ran} ${ran === 1 ? "page" : "pages"}${split.links ? ` and ${split.links.name}` : ""} look fine`))} ${dim(`· ${(result.durationMs / 1000).toFixed(1)}s`)}`);
     console.log(dim(`Report and screenshots: ${report}`));
   }
   console.log(`\nThis looked at pages only. To check the flows behind them (signup, login, checkout): ${bold("npx stillworks init")}`);
