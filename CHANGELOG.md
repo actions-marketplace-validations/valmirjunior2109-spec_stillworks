@@ -2,7 +2,7 @@
 
 All notable changes to stillworks. Versions follow [semver](https://semver.org/); every version is on [npm](https://www.npmjs.com/package/stillworks).
 
-## Unreleased
+## 0.3.0 (2026-12-17)
 
 ### Added
 

@@ -1,6 +1,6 @@
 {
   "name": "stillworks",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Check that signup, login and checkout still work in a real browser after Claude changes your app: a /verify command and the stillworks MCP server (check_app, run_journeys, save_journey, list_journeys).",
   "author": { "name": "Publishub", "url": "https://getpublishub.com/?utm_source=cc_plugin" },
   "homepage": "https://github.com/valmirjunior2109-spec/stillworks",

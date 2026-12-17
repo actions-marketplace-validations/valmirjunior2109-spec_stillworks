@@ -1,6 +1,6 @@
 {
   "name": "stillworks",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "mcpName": "io.github.valmirjunior2109-spec/stillworks",
   "description": "The verification loop for AI coding agents. Finds your dev server, runs your user journeys (signup, login, checkout) in a real browser on every change, and hands your agent a report it can fix. CLI + MCP server.",
   "keywords": [
