@@ -5,28 +5,35 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { baseURLSource, isLocalURL, parseHeaders, resolveBaseURL } from "./args.js";
-import { DEFAULT_CONFIG_FILE, UsageError, isExampleConfig, loadConfig } from "./config.js";
+import { DEFAULT_CONFIG_FILE, UsageError, hasJourneys, isExampleConfig, loadConfig } from "./config.js";
+import { findRunningApp, notRunningHint, resolveTarget } from "./detect.js";
+import { dev } from "./dev.js";
 import { INIT_PROMO, cliPromo, shouldShowPromo } from "./promo.js";
-import { looksLikeJourneyProblem, toReportPath, writeReport } from "./report.js";
-import { runJourneys, type JourneyResult } from "./runner.js";
+import { toReportPath, writeReport } from "./report.js";
+import { runJourneys } from "./runner.js";
+import { bold, dim, green, journeyLines, red } from "./output.js";
 import { serveMcp } from "./mcp.js";
 import { serveMcpHttp } from "./mcp-http.js";
 import { MAX_EXTRA_PAGES, discover, pickPages, smokeConfig, splitLinks } from "./smoke.js";
 import { INTEGRATIONS, PACKAGE_ROOT, init, installBrowser, nextSteps, type Integration } from "./setup.js";
 
-const HELP = `stillworks: your AI writes the code, this checks it still works.
+const HELP = `stillworks: the verification loop for AI coding agents. Your agent writes the code, this checks it still works.
 
 Usage
-  npx stillworks check <url>                             zero setup: open your app and its key pages, read-only
+  npx stillworks dev                                     find your dev server, run the journeys, rerun on every change
+  npx stillworks check [url]                             zero setup: open your app and its key pages, read-only
   npx stillworks init [--claude] [--cursor] [--github]   create journeys.config.ts and install Chromium
-  npx stillworks run --url <url>                         run every journey in a real browser
+  npx stillworks run [--url <url>]                       run every journey once, in a real browser
   npx stillworks install [--with-deps]                   install (or update) Chromium
   npx stillworks hook claude-code                        for a Claude Code Stop hook (see README)
-  npx stillworks mcp                                     an MCP server: your agent calls check_app / run_journeys itself
+  npx stillworks mcp                                     an MCP server: your agent writes journeys (save_journey) and runs them
   npx stillworks mcp --http [--port 8787]                the same server over HTTP, for clients that connect to a URL
 
-Options for run
-  -u, --url <url>         the app to check (or STILLWORKS_URL, or baseURL in the config)
+Journeys live in journeys/*.journey.ts (one per file) and/or journeys.config.ts.
+With no URL, stillworks finds the dev server running here (Next.js, Vite, Nuxt, Astro, SvelteKit, Remix, Express…).
+
+Options for run and dev
+  -u, --url <url>         the app to check (or STILLWORKS_URL, baseURL in the config, or the dev server running here)
   -c, --config <file>     default: ${DEFAULT_CONFIG_FILE}
   -o, --out <dir>         where REPORT.md and screenshots go (default: verify-report)
   -j, --journey <name>    only run this journey (repeatable)
@@ -56,13 +63,6 @@ Options for mcp --http
   STILLWORKS_RATE_LIMIT   checks per client per hour with --hosted (default 20)
 
 Exit codes: 0 every journey passed · 1 a journey failed · 2 usage or setup problem`;
-
-const useColor = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
-const paint = (code: string) => (text: string) => (useColor ? `\u001b[${code}m${text}\u001b[0m` : text);
-const green = paint("32");
-const red = paint("31");
-const dim = paint("2");
-const bold = paint("1");
 
 async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -147,9 +147,13 @@ async function main(argv: string[]): Promise<number> {
     promo: shouldShowPromo(values["no-promo"]),
   };
 
+  if (command === "dev") {
+    return dev({ ...run, debounceMs: undefined });
+  }
+
   if (command === "check") {
-    const target = rest[0] ?? values.url;
-    if (!target) throw new UsageError("Which app should I check? Run: npx stillworks check https://your-app.com (or http://localhost:3000)");
+    const target = rest[0] ?? values.url ?? process.env.STILLWORKS_URL ?? (await findRunningApp())?.url;
+    if (!target) throw new UsageError(`${notRunningHint()} Or check a deployed app: npx stillworks check https://your-app.com`);
     const outcome = await quickCheck(target, run);
     if (shouldShowPromo(values["no-promo"])) console.log(`\n${dim(cliPromo(Boolean(outcome.failed)))}`);
     return outcome.failed ? 1 : 0;
@@ -183,18 +187,19 @@ interface CheckInput {
 
 async function check(input: CheckInput, { quiet }: { quiet: boolean }) {
   const { config, path } = await loadConfig(input.configFile);
-  const baseURL = resolveBaseURL(input.url, config);
+  const { url: baseURL, found } = await resolveTarget(input.url, config);
   const template = readFileSync(join(PACKAGE_ROOT, "templates", "journeys.config.ts"), "utf8");
-  if (!isLocalURL(baseURL) && isExampleConfig(readFileSync(path, "utf8"), template)) {
+  if (path && !isLocalURL(baseURL) && isExampleConfig(readFileSync(path, "utf8"), template)) {
     throw new UsageError(
       `${input.configFile} still has the example journeys (signup, login, checkout). They create accounts and submit forms, ` +
         `so they won't run against ${new URL(baseURL).host}. Change them to match your app first.`,
     );
   }
-  await assertReachable(baseURL, baseURLSource(input.url, process.env, input.configFile));
+  if (!found) await assertReachable(baseURL, baseURLSource(input.url, process.env, input.configFile));
   const print = quiet ? () => {} : (line: string) => console.log(line);
   const count = config.journeys.filter((j) => !j.skip && (!input.only?.length || input.only.includes(j.name))).length;
-  print(`${bold("stillworks")} ${dim("·")} checking ${baseURL} ${dim(`· ${count} ${count === 1 ? "journey" : "journeys"}`)}\n`);
+  const how = found ? ` ${dim(`(found ${found.framework ? `${found.framework.name} ` : ""}running)`)}` : "";
+  print(`${bold("stillworks")} ${dim("·")} checking ${baseURL}${how} ${dim(`· ${count} ${count === 1 ? "journey" : "journeys"}`)}\n`);
 
   const width = Math.max(...config.journeys.map((j) => j.name.length));
   const live = !quiet && Boolean(process.stdout.isTTY);
@@ -297,32 +302,6 @@ async function quickCheck(target: string, input: CheckInput) {
   return { failed };
 }
 
-function journeyLines(journey: JourneyResult, width: number): string[] {
-  const name = journey.name.padEnd(width);
-  const time = dim(`${(journey.durationMs / 1000).toFixed(1)}s`);
-  if (journey.status === "skipped") return [`  ${dim("-")} ${dim(name)}  ${dim("skipped")}`];
-  if (journey.status === "passed") return [`  ${green("✓")} ${name}  ${dim(`${journey.steps.length} steps ·`)} ${time}`];
-  const lines: string[] = [];
-  const index = journey.failedStep;
-  if (index !== undefined) {
-    const step = journey.steps[index];
-    lines.push(`  ${red("✗")} ${name}  failed at step ${index + 1}/${journey.steps.length}: "${step.name}" ${dim("·")} ${time}`);
-    if (step.error) lines.push(dim(`      ${step.error.split("\n")[0]}`));
-  } else {
-    lines.push(`  ${red("✗")} ${name}  ${journey.reason ?? "failed"}`);
-  }
-  const extra: string[] = [];
-  if (journey.consoleErrors.length) extra.push(`${journey.consoleErrors.length} console ${journey.consoleErrors.length === 1 ? "error" : "errors"}`);
-  const firstRequest = journey.failedRequests[0];
-  if (firstRequest) {
-    const more = journey.failedRequests.length > 1 ? ` +${journey.failedRequests.length - 1} more` : "";
-    extra.push(`${firstRequest.method} ${firstRequest.url} → ${firstRequest.status ?? firstRequest.failure}${more}`);
-  }
-  if (extra.length) lines.push(dim(`      ${extra.join(" · ")}`));
-  else if (looksLikeJourneyProblem(journey)) lines.push(dim("      no errors on the page: check the screenshot, the step's selector may not match"));
-  return lines;
-}
-
 /**
  * For a Claude Code Stop hook: when the agent finishes, run the journeys. If one broke, exit 2 so
  * Claude Code hands REPORT.md back to the agent and it keeps working. Skips quietly when nothing
@@ -331,7 +310,7 @@ function journeyLines(journey: JourneyResult, width: number): string[] {
 async function claudeCodeHook(input: CheckInput): Promise<number> {
   const event = await readStdinJson();
   if (event?.stop_hook_active) return 0;
-  if (!existsSync(resolve(input.configFile))) return 0;
+  if (!hasJourneys(input.configFile)) return 0;
 
   const stateFile = join(resolve(input.outDir), ".hook-state");
   const fingerprint = workingTreeFingerprint();

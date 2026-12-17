@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readdirSync } from "node:fs";
+import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BrowserContext, Page } from "playwright";
 
@@ -45,6 +45,12 @@ export interface Config {
 export const defineConfig = (config: Config): Config => config;
 
 /**
+ * One journey per file: `journeys/signup.journey.ts` with `export default defineJourney({ steps: [...] })`.
+ * The name defaults to the file name. Easy for a coding agent to add next to the feature it just built.
+ */
+export const defineJourney = (journey: Omit<Journey, "name"> & { name?: string }): Journey => journey as Journey;
+
+/**
  * Reads an environment variable, e.g. a test account's password, with a fallback.
  * Works in journeys.config.ts without Node's type definitions installed.
  */
@@ -54,6 +60,28 @@ export const env = (name: string, fallback = ""): string => process.env[name] ??
 export class UsageError extends Error {}
 
 export const DEFAULT_CONFIG_FILE = "journeys.config.ts";
+
+/** Where one-journey-per-file journeys live. */
+export const JOURNEYS_DIR = "journeys";
+
+const JOURNEY_FILE = /\.journey\.(ts|mts|js|mjs)$/;
+
+/** `journeys/*.journey.ts` (and .js/.mjs/.mts), sorted, as absolute paths. */
+export function journeyFiles(dir = JOURNEYS_DIR): string[] {
+  const root = resolve(dir);
+  if (!existsSync(root)) return [];
+  return readdirSync(root)
+    .filter((name) => JOURNEY_FILE.test(name))
+    .sort()
+    .map((name) => join(root, name));
+}
+
+/** The name a journey file gets when it doesn't set one: `checkout-flow.journey.ts` is "checkout-flow". */
+export const journeyNameFromFile = (file: string) => basename(file).replace(JOURNEY_FILE, "");
+
+/** True when there is anything to run: a config file or at least one journey file. */
+export const hasJourneys = (configFile = DEFAULT_CONFIG_FILE, dir = JOURNEYS_DIR) =>
+  existsSync(resolve(configFile)) || journeyFiles(dir).length > 0;
 
 /**
  * True when a config is still the example from `init` (only baseURL may differ). Those journeys sign up, log in
@@ -65,20 +93,58 @@ export function isExampleConfig(source: string, template: string): boolean {
   return normalize(source) === normalize(template);
 }
 
-export async function loadConfig(file = DEFAULT_CONFIG_FILE): Promise<{ config: Config; path: string }> {
-  const path = resolve(file);
-  if (!existsSync(path)) throw new UsageError(`Couldn't find ${file}. Create one with: npx stillworks init`);
+export interface LoadedConfig {
+  config: Config;
+  /** The config file, when there is one. */
+  path?: string;
+  /** The journey files that were loaded, in order. */
+  files: string[];
+}
+
+async function importFile(path: string, label: string): Promise<unknown> {
   const { createJiti } = await import("jiti");
   // `import { defineConfig } from "stillworks"` works even when stillworks runs through npx and isn't installed.
   const self = fileURLToPath(new URL("./index.js", import.meta.url));
   const jiti = createJiti(import.meta.url, { moduleCache: false, fsCache: false, alias: { stillworks: self } });
-  let mod: unknown;
   try {
-    mod = await jiti.import(path, { default: true });
+    return await jiti.import(path, { default: true });
   } catch (error) {
-    throw new UsageError(loadErrorMessage(file, (error as Error).message));
+    throw new UsageError(loadErrorMessage(label, (error as Error).message));
   }
-  return { config: validateConfig(mod, file), path };
+}
+
+/** Loads one journey file and checks it, without running it. */
+export async function loadJourneyFile(path: string): Promise<Journey> {
+  const label = relative(process.cwd(), path) || path;
+  const mod = (await importFile(path, label)) as Partial<Journey> | undefined;
+  if (!mod || typeof mod !== "object" || !Array.isArray(mod.steps)) {
+    throw new UsageError(`${label}: export a journey with \`export default defineJourney({ steps: [...] })\`.`);
+  }
+  return { ...mod, name: typeof mod.name === "string" && mod.name.trim() ? mod.name : journeyNameFromFile(path) } as Journey;
+}
+
+/**
+ * Loads journeys.config.ts (if there is one) and every `journeys/*.journey.ts` file, and returns one config.
+ * Either is enough: a project can have only the config, only journey files, or both.
+ */
+export async function loadConfig(file = DEFAULT_CONFIG_FILE, dir = JOURNEYS_DIR): Promise<LoadedConfig> {
+  const path = resolve(file);
+  const hasConfig = existsSync(path);
+  const files = journeyFiles(dir);
+  if (!hasConfig && (file !== DEFAULT_CONFIG_FILE || files.length === 0)) {
+    throw new UsageError(
+      file !== DEFAULT_CONFIG_FILE
+        ? `Couldn't find ${file}.`
+        : `No journeys yet: add ${JOURNEYS_DIR}/signup.journey.ts (or ask your agent to, with the save_journey tool), or run: npx stillworks init`,
+    );
+  }
+  const base = hasConfig ? await importFile(path, file) : { journeys: [] };
+  if (!base || typeof base !== "object") throw new UsageError(`${file}: export a config with \`export default defineConfig({ journeys: [...] })\`.`);
+  const fromConfig = (base as Config).journeys;
+  const fromFiles = await Promise.all(files.map(loadJourneyFile));
+  const merged = { ...(base as Config), journeys: [...(Array.isArray(fromConfig) ? fromConfig : []), ...fromFiles] };
+  const label = hasConfig ? (files.length ? `${file} + ${JOURNEYS_DIR}/` : file) : `${JOURNEYS_DIR}/`;
+  return { config: validateConfig(merged, label), path: hasConfig ? path : undefined, files };
 }
 
 /**

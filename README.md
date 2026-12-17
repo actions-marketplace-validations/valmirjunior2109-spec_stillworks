@@ -1,56 +1,77 @@
 # stillworks
 
-**Your AI writes the code. This checks it still works.**
+**The verification loop for AI coding agents.** Your agent writes the code. stillworks checks it still works, in a real browser, every time a file changes, and hands the agent a report it can fix.
 
 [![npm](https://img.shields.io/npm/v/stillworks?color=9147ff&label=npm)](https://www.npmjs.com/package/stillworks)
 [![license: MIT](https://img.shields.io/badge/license-MIT-9147ff)](LICENSE)
 [![CI](https://github.com/valmirjunior2109-spec/stillworks/actions/workflows/ci.yml/badge.svg)](https://github.com/valmirjunior2109-spec/stillworks/actions/workflows/ci.yml)
 [![stillworks MCP server](https://glama.ai/mcp/servers/valmirjunior2109-spec/stillworks/badges/score.svg)](https://glama.ai/mcp/servers/valmirjunior2109-spec/stillworks)
 
-Claude Code, Cursor and Codex write code fast. The code compiles, passes lint and tests, and signup is still broken, often in a file the agent wasn't supposed to touch.
+Claude Code, Cursor and Codex write code fast. The code compiles, passes lint and tests, and signup is still broken, often in a file the agent wasn't supposed to touch. The agent says "done" because nothing told it otherwise.
 
-`stillworks` runs the journeys your users actually click through (signup, login, checkout) in a real browser. When one breaks, it writes a report your coding agent can act on: the step that failed, the console errors, the failed requests with the server's response, and a screenshot.
+stillworks closes that loop:
 
-- **Zero setup:** `npx stillworks check http://localhost:3000` opens your app and its key pages and tells you what's broken, in about 30 seconds.
-- **Your real flows:** signup, login and checkout as plain Playwright steps, or ask your agent to write them.
-- **Your agent can run it:** `npx stillworks mcp` is an MCP server for Claude Code, Cursor and any MCP client.
-- **Free and open source,** MIT, no telemetry.
+```
+npx stillworks dev
+  ● http://localhost:3000 · Next.js            found your dev server, no config
+  ✓ all 3 journeys passed · 2.4s
+    watching for changes
+
+  (your agent edits app/api/signup/route.ts)
+
+  ✗ 1 of 3 journeys failed · 10.6s
+    signup  failed at step 4/4: "See the welcome screen"
+        POST /api/signup → 500
+        for your agent: verify-report/REPORT.md
+```
+
+- **Finds your app by itself.** Next.js, Vite, Nuxt, Astro, SvelteKit, Remix, Angular, Express, Hono and more: it reads `package.json` and finds the dev server. No URL to pass.
+- **Journeys your agent writes.** One file per flow: `journeys/signup.journey.ts`, plain Playwright steps. Through MCP the agent saves a journey for the flow it just built (`save_journey`), and stillworks runs it on the spot.
+- **Reruns on every change** with `stillworks dev`, or when the agent finishes with the Claude Code hook, or on every PR with the GitHub Action.
+- **A report written for the agent:** the step that failed, console errors, failed requests with the server's response, and a screenshot.
+- **Zero setup first look:** `npx stillworks check` opens your app and its key pages, read-only.
+- **Node.js and TypeScript native,** MIT, no telemetry. Free and open source, for good.
 
 <p align="center">
   <img src="assets/demo.gif" alt="stillworks running three journeys in the terminal: signup fails at step 4 with POST /api/signup returning 500, login and checkout pass" width="760">
 </p>
 <!-- To re-record the GIF, see assets/RECORDING.md -->
 
-**stillworks is the open-source engine behind [Publishub](https://getpublishub.com/?utm_source=gh_readme_top)**: check that your AI-built app still works, before your users do. No terminal? **Publishub Check** tests your deployed app free in the browser, and **Publishub Monitor** re-checks it every day and emails you only when something new breaks (beta). Login, sign-up and checkout journeys set up for you are in development: [reserve a Founding Customer spot, $0 today →](https://getpublishub.com/founding?utm_source=gh_readme_top)
+stillworks is the open-source part of the [Publishub](https://getpublishub.com/?utm_source=gh_readme_top) ecosystem: stillworks guards your app while you build, [Publishub Cloud](#the-publishub-ecosystem) guards it once it's live.
 
 ## Quickstart
 
-**First look, zero setup (30 seconds):**
-
 ```sh
-npx stillworks install                        # one time: downloads Chromium
-npx stillworks check http://localhost:3000    # or your deployed URL
+npx stillworks install          # one time: downloads Chromium
+npm run dev                     # start your app as usual
+npx stillworks dev              # in another terminal: the loop
 ```
 
-`check` opens your app and its key pages (signup, login, pricing, dashboard first) in a real browser and fails when a page doesn't load, shows a "not found" screen, crashes with a JavaScript error or gets a 5xx from your API. It's read-only: it never fills a form, clicks a button or opens links like "log out", so it's safe on any URL.
-
-**Then check the flows behind those pages:**
+With no journeys yet, `dev` checks your key pages (signup, login, pricing, dashboard first) on every change. Then add the flows that matter, yourself or through your agent:
 
 ```sh
-npx stillworks init                              # creates journeys.config.ts, adds stillworks, installs Chromium
-# edit the journeys so they match your app, or ask your agent to (init prints a prompt you can paste)
-npx stillworks run --url http://localhost:3000   # runs every journey in a real browser
+claude mcp add stillworks -- npx -y stillworks mcp
+# then ask: "save a stillworks journey for signup"
 ```
 
-Both exit with code `1` when something breaks. Open `verify-report/REPORT.md` and paste it into your agent.
+The agent writes `journeys/signup.journey.ts`, stillworks runs it right away, and from then on `dev` runs it on every change.
 
-> **No terminal?** If you build with Lovable, Bolt or v0, [check your deployed app online with Publishub Check, free](https://getpublishub.com/check?utm_source=gh_readme_check): same idea, in your browser, no install. From the report you can turn on a daily check.
+**Just one run, no watching:**
+
+```sh
+npx stillworks check            # zero setup: your app and its key pages, read-only
+npx stillworks run              # every journey, once
+```
+
+Both exit with code `1` when something breaks. Open `verify-report/REPORT.md` and paste it into your agent. Pass `--url` to check another address, like a deployed preview.
+
+> **No terminal?** If you build with Lovable, Bolt or v0, [check your deployed app online with Publishub Check](https://getpublishub.com/check?utm_source=gh_readme_check): same engine, in your browser, no install.
 
 Works on macOS, Linux and Windows with Node.js 20 or newer.
 
-- **Checking a site you don't own?** Keep it to read-only journeys (open pages, look for text). The example journeys sign up and pay, so `stillworks` refuses to run them against anything but `localhost`.
-- **Windows PowerShell says "running scripts is disabled"?** Use `npx.cmd` instead of `npx` (for example `npx.cmd stillworks init`), or run the commands from Command Prompt.
-- `init` adds `stillworks` to your devDependencies so `journeys.config.ts` gets types and autocomplete in your editor. `--skip-install` skips that and the Chromium download.
+- **Checking a site you don't own?** Keep it to read-only journeys (open pages, look for text). The example journeys from `init` sign up and pay, so `stillworks` refuses to run them against anything but `localhost`.
+- **Windows PowerShell says "running scripts is disabled"?** Use `npx.cmd` instead of `npx` (for example `npx.cmd stillworks dev`), or run the commands from Command Prompt.
+- Add `stillworks` to your devDependencies (`npm i -D stillworks`) so journey files get types and autocomplete in your editor.
 
 ## What your agent gets
 
@@ -90,31 +111,39 @@ The full file is in [examples/REPORT.example.md](examples/REPORT.example.md). Ev
 
 ## Writing journeys
 
-A journey is a list of named steps. Each step is plain [Playwright](https://playwright.dev/docs/locators), so anything Playwright can do, a step can do.
+A journey is a flow a real user goes through, as a list of named steps. Each step is plain [Playwright](https://playwright.dev/docs/locators), so anything Playwright can do, a step can do. Put each one in its own file under `journeys/`:
+
+```ts
+// journeys/signup.journey.ts
+import { defineJourney } from "stillworks";
+
+export default defineJourney({
+  steps: [
+    { name: "Open the signup page", run: ({ page }) => page.goto("/signup") },
+    {
+      name: "Fill in email and password",
+      run: async ({ page }) => {
+        await page.getByLabel("Email").fill(`test+${Date.now()}@example.com`);
+        await page.getByLabel("Password").fill("correct-horse-battery-staple");
+      },
+    },
+    { name: "Submit the form", run: ({ page }) => page.getByRole("button", { name: "Create account" }).click() },
+    { name: "See the welcome screen", run: ({ page }) => page.getByText("Welcome").waitFor() },
+  ],
+});
+```
+
+The journey is named after the file (`signup`), unless you set `name`. Files ending in `.journey.ts`, `.journey.js` or `.journey.mjs` are picked up.
+
+Settings shared by every journey (timeout, headers, `baseURL`…) go in an optional `journeys.config.ts`, which can hold journeys too. `npx stillworks init` creates one with examples. Journeys from both places run together:
 
 ```ts
 // journeys.config.ts
 import { defineConfig } from "stillworks";
 
 export default defineConfig({
-  baseURL: "http://localhost:3000", // --url overrides this
-  journeys: [
-    {
-      name: "signup",
-      steps: [
-        { name: "Open the signup page", run: ({ page }) => page.goto("/signup") },
-        {
-          name: "Fill in email and password",
-          run: async ({ page }) => {
-            await page.getByLabel("Email").fill(`test+${Date.now()}@example.com`);
-            await page.getByLabel("Password").fill("correct-horse-battery-staple");
-          },
-        },
-        { name: "Submit the form", run: ({ page }) => page.getByRole("button", { name: "Create account" }).click() },
-        { name: "See the welcome screen", run: ({ page }) => page.getByText("Welcome").waitFor() },
-      ],
-    },
-  ],
+  timeout: 10_000,
+  journeys: [], // journeys/*.journey.ts are added to these
 });
 ```
 
@@ -123,11 +152,11 @@ Tips:
 - Name steps the way you'd describe them to a person. The names end up in the prompt your agent reads.
 - Prefer `getByRole` and `getByLabel` over CSS selectors. They survive refactors, and they break when accessibility does.
 - Every journey starts with fresh cookies. Use a test account for login and test mode for payments, never real ones. Read its password with `env("TEST_PASSWORD")` (exported by `stillworks`) instead of writing it in the file.
-- Ask your agent to write them. `init` prints a prompt you can paste, or try: *"Read journeys.config.ts and add a journey for inviting a teammate."*
+- Ask your agent to write them: *"Save a stillworks journey for inviting a teammate."* With the MCP server, `save_journey` writes the file, checks it loads and runs it at once; a file that doesn't load is never saved.
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `baseURL` | — | The app to check. `--url` and `STILLWORKS_URL` override it. |
+| `baseURL` | the dev server running here | The app to check. `--url` and `STILLWORKS_URL` override it. |
 | `timeout` | `10000` | Max time for each action or wait, in ms. |
 | `failOnConsoleErrors` | `false` | Fail a journey when the page logs an error, even if every step passed. |
 | `ignoreConsole` | `[]` | Console errors to ignore (strings or RegExps). |
@@ -151,7 +180,16 @@ More in [recipes/](recipes/README.md).
 - Or `npx stillworks init --claude` adds a `/verify` command: Claude runs the journeys, reads the report, fixes the bug and runs them again.
 - To check automatically every time Claude finishes, add the [Stop hook](integrations/claude-code/README.md). It skips turns where no file changed and never blocks Claude when the app isn't running.
 
-**As an MCP server (Claude Code, Cursor, VS Code, Windsurf, Codex, Lovable, Bolt, Replit…):** your agent gets two tools, `check_app` (zero setup, read-only) and `run_journeys` (your `journeys.config.ts`), and calls them itself after a change.
+**As an MCP server (Claude Code, Cursor, VS Code, Windsurf, Codex, Lovable, Bolt, Replit…):** your agent closes the loop itself, with four tools:
+
+| Tool | What the agent does with it |
+| --- | --- |
+| `check_app` | zero setup, read-only: checks the app and its key pages |
+| `run_journeys` | runs every journey after a change, before saying "done" |
+| `save_journey` | writes `journeys/<name>.journey.ts` for the flow it just built; stillworks checks it loads and runs it at once |
+| `list_journeys` | sees which flows are covered and how each did last time |
+
+URLs are optional: the tools find the dev server running on your machine.
 
 - Claude Code: `claude mcp add stillworks -- npx -y stillworks mcp`
 - Cursor: [one-click install](cursor://anysphere.cursor-deeplink/mcp/install?name=stillworks&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInN0aWxsd29ya3MiLCJtY3AiXX0=), or add to `.cursor/mcp.json`:
@@ -198,33 +236,26 @@ It's a static image: it says your app is tested with stillworks, not that the la
 
 If a step times out and the page logged no errors and no request failed, the journey's selector probably doesn't match the page (different text, a button instead of a link, content that loads later). The terminal and `REPORT.md` say so, and tell your agent to check the screenshot before changing the app.
 
-## Want someone else to run it?
+## The Publishub ecosystem
 
-`stillworks` runs your journeys and writes the report on your machine, when you ask. That part is free and open source, for good.
+stillworks is the open-source piece of [Publishub](https://getpublishub.com/?utm_source=gh_readme), which builds the verification layer for apps written by AI agents. Same engine, same report, three places it runs:
 
-You can already run it on every PR yourself with the GitHub Action. **[Publishub](https://getpublishub.com/?utm_source=gh_readme)** is the hosted side, for when you'd rather not set up and maintain it, or don't have a terminal at all (Lovable, Bolt, v0). Part of it is available today; the rest is marked as planned:
-
-| | stillworks (open source) | Publishub |
+| | Where it runs | Status |
 | --- | --- | --- |
-| Check public pages in a real browser, zero setup | ✅ `npx stillworks check` | ✅ Publishub Check, free, in the browser |
-| Report written as a prompt for your agent | ✅ | ✅ |
-| Run your sign-up, login and checkout journeys | ✅ you write them | planned, set up with you |
-| Runs on your machine and in your CI | ✅ | — |
-| Checks every day, emails only when something new breaks | — | ✅ Publishub Monitor (public pages, beta) |
-| Compared with the previous run | — | ✅ public pages · planned for journeys |
-| Journeys checked every hour on your live app, read-only by default | — | planned |
-| Journeys set up with you, 1:1, no terminal or CI needed | — | planned (Founding Customers) |
+| **stillworks** | your machine and your CI: `dev`, the hook, MCP, the GitHub Action | ✅ free, open source, MIT |
+| **Publishub Cloud** | your live app, with no terminal: [Publishub Check](https://getpublishub.com/check?utm_source=gh_readme) (free summary, full report US$ 9) and **Publishub Monitor** (a check every day, an email when something new breaks, US$ 19/month) | ✅ available today for public pages · journeys on the live app planned |
+| **Publishub Agent** | gets the report and fixes the bug by itself, then proves it with stillworks | planned |
 
-Three ways in:
+stillworks stays free and complete on its own: nothing in it is locked or waits for an account.
 
-- **[Check your app free →](https://getpublishub.com/check?utm_source=gh_readme)** Publishub Check, then turn on the daily Publishub Monitor from the report.
-- **[Join the free waitlist →](https://getpublishub.com/?utm_source=gh_readme#early-access)** Product updates and an email when the journeys launch. No payment.
-- **[Become a Founding Customer →](https://getpublishub.com/founding?utm_source=gh_founding)** $0 today, then $19/month only once Publishub's journey checks launch. You lock in the founding price, get early and priority access, help decide what Publishub checks, and the founder sets up your journeys with you, for your app. You get at least 7 days' notice before the first charge, you can cancel any time before it, and the first payment is refundable within 14 days.
+- **[Check your deployed app →](https://getpublishub.com/check?utm_source=gh_readme)** a free summary in about a minute, in the browser.
+- **[Publishub Monitor →](https://getpublishub.com/?utm_source=gh_readme#pricing)** for when your app is live and you can't watch it every day.
 
 ## CLI
 
 ```
-npx stillworks check <url> [--out <dir>] [--header "name: value"]... [--timeout <ms>] [--channel chrome|msedge] [--headed] [--no-promo]
+npx stillworks dev [--url <url>] [--config <file>] [--out <dir>] [--header "name: value"]... [--timeout <ms>] [--channel chrome|msedge]
+npx stillworks check [url] [--out <dir>] [--header "name: value"]... [--timeout <ms>] [--channel chrome|msedge] [--headed] [--no-promo]
 npx stillworks init [--claude] [--cursor] [--github] [--skip-install] [--force]
 npx stillworks run [--url <url>] [--config <file>] [--out <dir>] [--journey <name>]...
                    [--header "name: value"]... [--timeout <ms>] [--channel chrome|msedge]
@@ -234,7 +265,9 @@ npx stillworks hook claude-code
 npx stillworks mcp
 ```
 
-- **Exit codes:** `0` every journey (or page) passed · `1` one failed · `2` setup problem (no config, app not reachable, unknown journey).
+- **Exit codes:** `0` every journey (or page) passed · `1` one failed · `2` setup problem (no journeys, app not reachable, unknown journey).
+- **`dev`** finds the dev server (or waits for it), runs the journeys, then reruns them whenever a file in the project changes. It ignores `node_modules`, build output, caches and the report folder. With no journeys yet, it runs the same page checks as `check`. It runs until Ctrl+C.
+- **No `--url`?** `run`, `check`, `dev`, the hook and the MCP tools use `STILLWORKS_URL`, then `baseURL` in the config, then the dev server running here: they read `package.json` for the framework and its usual port (and `-p`/`--port`/`PORT=` in your dev script, and `$PORT`), and try the common ones.
 - **`check`** needs no config. It opens the URL plus up to 6 pages linked from it, and runs four read-only steps on each: open the page (it must not reload forever), see it isn't an error screen, no JavaScript crash, no 5xx from your app. Then it takes a quick look at up to 20 other links on the start page, to find the ones that lead to a broken page. React hydration mismatches are listed in the report but don't fail the check, because React redraws the page by itself.
 - **`--channel`** uses a Chrome or Edge you already have instead of downloading Chromium.
 - **`--header`** sends a header to your app's origin only, never to third parties. Use it for things like `x-vercel-protection-bypass`.
@@ -242,7 +275,7 @@ npx stillworks mcp
 ### Privacy and the one promo line
 
 - **No telemetry.** `stillworks` collects nothing and sends nothing anywhere. The only network requests it makes are to the URL you check. Chromium is downloaded by Playwright when you run `install`.
-- At the end of `run` and `check`, it prints one line about Publishub. When something broke, it says Publishub will watch these flows on your live app every hour and alert you, and links to the Founding Customers offer (`utm_source=gh_cli_fail`). When everything passed, it links to early access (`utm_source=gh_cli`). `init` prints a similar line once, at the end of setup.
+- At the end of `run` and `check`, it prints one line about Publishub Monitor, which checks your live app every day (`utm_source=gh_cli_fail` when something broke, `gh_cli` when everything passed). `init` prints a similar line once, at the end of setup. `dev` never prints it.
   - Turn it off with `--no-promo` or `NO_PUBLISHUB_PROMO=1`.
   - The Claude Code hook never prints it.
   - `REPORT.md` ends with a one-line footer linking to Publishub (a different one when something failed).
@@ -268,4 +301,4 @@ If stillworks caught a bug for you, a ⭐ on the repo helps other people buildin
 
 ## License
 
-[MIT](LICENSE). stillworks is the open-source engine behind [Publishub](https://getpublishub.com/?utm_source=gh_readme): check that your AI-built app still works, before your users do.
+[MIT](LICENSE). stillworks is the open-source part of [Publishub](https://getpublishub.com/?utm_source=gh_readme), the verification layer for apps built by AI agents.
