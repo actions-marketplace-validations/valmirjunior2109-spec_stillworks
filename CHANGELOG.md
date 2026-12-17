@@ -2,6 +2,12 @@
 
 All notable changes to stillworks. Versions follow [semver](https://semver.org/); every version is on [npm](https://www.npmjs.com/package/stillworks).
 
+## Unreleased
+
+### Added
+
+- **GIF replay of every failed journey:** `verify-report/replays/<journey>.gif`, one frame per step that ran (from the step screenshots), with a caption bar that turns red on the step that broke. Linked in `REPORT.md` and in `report.json` (`replay`). Uses [gifenc](https://github.com/mattdesl/gifenc) (MIT); the browser already open for the run draws the frames, so no image library is added.
+
 ## 0.2.0 (2026-12-17)
 
 stillworks becomes the verification loop for AI coding agents: it finds your app, your agent writes the journeys, and every change runs them.

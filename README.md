@@ -28,7 +28,7 @@ npx stillworks dev
 - **Finds your app by itself.** Next.js, Vite, Nuxt, Astro, SvelteKit, Remix, Angular, Express, Hono and more: it reads `package.json` and finds the dev server. No URL to pass.
 - **Journeys your agent writes.** One file per flow: `journeys/signup.journey.ts`, plain Playwright steps. Through MCP the agent saves a journey for the flow it just built (`save_journey`), and stillworks runs it on the spot.
 - **Reruns on every change** with `stillworks dev`, or when the agent finishes with the Claude Code hook, or on every PR with the GitHub Action.
-- **A report written for the agent:** the step that failed, console errors, failed requests with the server's response, and a screenshot.
+- **A report written for the agent:** the step that failed, console errors, failed requests with the server's response, a screenshot, and a GIF replay of the journey.
 - **Zero setup first look:** `npx stillworks check` opens your app and its key pages, read-only.
 - **Node.js and TypeScript native,** MIT, no telemetry. Free and open source, for good.
 
@@ -108,6 +108,8 @@ When you're done, run `npx stillworks run --url http://localhost:3000` and confi
 ````
 
 The full file is in [examples/REPORT.example.md](examples/REPORT.example.md). Every run also writes `verify-report/report.json` for scripts and a screenshot of every step.
+
+**A replay of every failed journey:** `verify-report/replays/<journey>.gif` plays the steps that ran, one frame each, with a caption bar that turns red on the step that broke. Send it to a teammate or show it to an agent that reads images. Built from the screenshots with [gifenc](https://github.com/mattdesl/gifenc); nothing is recorded beyond them.
 
 ## Writing journeys
 

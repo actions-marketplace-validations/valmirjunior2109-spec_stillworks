@@ -67,6 +67,7 @@
     "prepublishOnly": "npm test"
   },
   "dependencies": {
+    "gifenc": "^1.0.3",
     "jiti": "^2.7.0",
     "playwright": "^1.65.0"
   },

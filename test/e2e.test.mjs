@@ -93,6 +93,13 @@ test("a broken signup fails the run and the report says exactly where", async ()
   assert.ok(shots.includes("signup-04-see-the-welcome-screen.png"), shots.join(", "));
   const json = JSON.parse(readFileSync(join(project, "verify-report", "report.json"), "utf8"));
   assert.equal(json.journeys.find((j) => j.name === "signup").status, "failed");
+
+  // the replay: an animated GIF of the 4 steps, only for the journey that failed
+  assert.match(report, /Replay \(animated GIF of every step\): verify-report\/replays\/signup\.gif/);
+  assert.equal(json.journeys.find((j) => j.name === "signup").replay, "verify-report/replays/signup.gif");
+  const gif = readFileSync(join(project, "verify-report", "replays", "signup.gif"));
+  assert.equal(gif.subarray(0, 6).toString("latin1"), "GIF89a");
+  assert.deepEqual(readdirSync(join(project, "verify-report", "replays")), ["signup.gif"]);
 });
 
 test("a healthy app passes, and the promo line can be turned off", async () => {

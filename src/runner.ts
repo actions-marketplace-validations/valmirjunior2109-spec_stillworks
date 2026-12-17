@@ -1,3 +1,4 @@
+import { writeReplay } from "./replay.js";
 import { mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Browser, Page } from "playwright";
@@ -36,6 +37,8 @@ export interface JourneyResult {
   consoleErrors: string[];
   failedRequests: FailedRequest[];
   durationMs: number;
+  /** An animated GIF of the steps that ran, for failed journeys (replays/<journey>.gif). */
+  replay?: string;
 }
 
 export interface RunResult {
@@ -59,6 +62,8 @@ export interface RunOptions {
   headers?: Record<string, string>;
   /** Abort every request to localhost or a private network (hosted mode: the URL comes from a stranger). */
   blockPrivateNetwork?: boolean;
+  /** Write a GIF replay of each failed journey. Default true. */
+  replay?: boolean;
   onJourneyStart?: (journey: Journey) => void;
   onJourneyEnd?: (result: JourneyResult) => void;
 }
@@ -69,6 +74,7 @@ export async function runJourneys(config: Config, options: RunOptions): Promise<
   const startedAt = new Date();
   const outDir = resolve(options.outDir);
   const shotsDir = join(outDir, "screenshots");
+  const replaysDir = join(outDir, "replays");
   prepareOutDir(outDir);
   mkdirSync(shotsDir, { recursive: true });
 
@@ -93,6 +99,10 @@ export async function runJourneys(config: Config, options: RunOptions): Promise<
       }
       options.onJourneyStart?.(journey);
       const result = await runJourney(browser, journey, config, options, shotsDir);
+      if (result.status === "failed" && options.replay !== false) {
+        mkdirSync(replaysDir, { recursive: true });
+        result.replay = await writeReplay(browser, result, join(replaysDir, `${slug(journey.name)}.gif`));
+      }
       results.push(result);
       options.onJourneyEnd?.(result);
     }
@@ -105,7 +115,7 @@ export async function runJourneys(config: Config, options: RunOptions): Promise<
 /** Clears only what a previous run wrote, so `--out .` can never wipe a project. */
 function prepareOutDir(outDir: string) {
   mkdirSync(outDir, { recursive: true });
-  for (const name of ["screenshots", "REPORT.md", "report.json"]) {
+  for (const name of ["screenshots", "replays", "REPORT.md", "report.json"]) {
     rmSync(join(outDir, name), { recursive: true, force: true });
   }
 }

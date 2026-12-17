@@ -360,3 +360,13 @@ test("journey names are file names: no paths, no surprises", () => {
   for (const ok of ["signup", "create-project", "a1"]) assert.ok(JOURNEY_NAME.test(ok), ok);
   for (const bad of ["../evil", "Sign Up", "a/b", "", "-x", "x.ts"]) assert.ok(!JOURNEY_NAME.test(bad), bad);
 });
+
+import { replayFrames } from "../dist/replay.js";
+
+test("a replay shows the steps that ran, in order, with the failed one marked", () => {
+  const frames = replayFrames(failedRun.journeys[0]);
+  // step 3 failed and is the only one with a screenshot here; steps without one and skipped steps are left out
+  assert.deepEqual(frames.map((f) => [f.caption, f.state]), [["signup · 3/4 ✗ Submit", "failed"]]);
+  const withShots = { ...failedRun.journeys[0], steps: failedRun.journeys[0].steps.map((s, i) => (i < 3 ? { ...s, screenshot: `/x/${i}.png` } : s)) };
+  assert.deepEqual(replayFrames(withShots).map((f) => f.caption), ["signup · 1/4 ✓ Open the signup page", "signup · 2/4 ✓ Fill in the form", "signup · 3/4 ✗ Submit"]);
+});
