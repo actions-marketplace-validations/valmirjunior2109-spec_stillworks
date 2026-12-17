@@ -2,7 +2,7 @@
 
 All notable changes to stillworks. Versions follow [semver](https://semver.org/); every version is on [npm](https://www.npmjs.com/package/stillworks).
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-17)
 
 stillworks becomes the verification loop for AI coding agents: it finds your app, your agent writes the journeys, and every change runs them.
 
