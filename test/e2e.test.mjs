@@ -358,12 +358,23 @@ test("mcp --http --hosted: check_app only, never localhost or a private network,
   }
 });
 
-/** A fresh project folder with the given package.json, removed after the test. */
+/** Stops a child process and waits until it has exited (Windows keeps its folder locked until then). */
+const stop = (child) =>
+  child.exitCode !== null || child.signalCode !== null ? undefined : new Promise((resolve) => (child.once("exit", resolve), child.kill()));
+
+/**
+ * A fresh project folder with the given package.json. After the test, the processes started in it are stopped
+ * first, then the folder is removed: in that order, or Windows refuses to delete it.
+ */
 function scratchProject(t, pkg = { name: "app", scripts: { dev: "next dev" }, dependencies: { next: "16.0.0" } }) {
   const dir = mkdtempSync(join(tmpdir(), "stillworks-loop-"));
   writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
-  return dir;
+  const children = [];
+  t.after(async () => {
+    await Promise.all(children.map(stop));
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+  return { dir, track: (child) => (children.push(child), servers.push(child), child) };
 }
 
 const NOTE_JOURNEY = (expect) => `import { defineJourney } from "stillworks";
@@ -378,10 +389,9 @@ export default defineJourney({
 `;
 
 test("mcp: the agent saves a journey, it's checked and run at once, and a bad one changes nothing", async (t) => {
-  const dir = scratchProject(t);
+  const { dir, track } = scratchProject(t);
   const port = new URL(healthy).port;
-  const child = spawn(process.execPath, [CLI, "mcp"], { cwd: dir, env: { ...process.env, NO_COLOR: "1", PORT: port } });
-  t.after(() => child.kill());
+  const child = track(spawn(process.execPath, [CLI, "mcp"], { cwd: dir, env: { ...process.env, NO_COLOR: "1", PORT: port } }));
   const replies = new Map();
   let buffer = "";
   child.stdout.on("data", (chunk) => {
@@ -417,11 +427,10 @@ test("mcp: the agent saves a journey, it's checked and run at once, and a bad on
 });
 
 test("dev: finds the running app, runs the journeys, and reruns them when a file changes", async (t) => {
-  const dir = scratchProject(t);
+  const { dir, track } = scratchProject(t);
   mkdirSync(join(dir, "journeys"));
   writeFileSync(join(dir, "journeys", "notes.journey.ts"), NOTE_JOURNEY("Saved!"));
-  const child = spawn(process.execPath, [CLI, "dev"], { cwd: dir, env: { ...process.env, NO_COLOR: "1", PORT: new URL(healthy).port } });
-  t.after(() => child.kill());
+  const child = track(spawn(process.execPath, [CLI, "dev"], { cwd: dir, env: { ...process.env, NO_COLOR: "1", PORT: new URL(healthy).port } }));
   let out = "";
   child.stdout.on("data", (c) => (out += c));
   const until = async (pattern) => {
