@@ -284,3 +284,79 @@ test("the Claude Code plugin stays in sync with the package", () => {
   const marketplace = JSON.parse(read(".claude-plugin/marketplace.json"));
   assert.equal(marketplace.plugins[0].source, "./integrations/claude-code-plugin");
 });
+
+// ---- 0.2: the verification loop ----
+
+import { candidatePorts, detectFramework, scriptPort } from "../dist/detect.js";
+import { isWatchedChange } from "../dist/dev.js";
+import { hasJourneys, journeyNameFromFile, loadConfig as loadProject } from "../dist/config.js";
+import { JOURNEY_NAME } from "../dist/mcp.js";
+import { mkdirSync } from "node:fs";
+
+test("the framework comes from package.json, a meta-framework before the bundler under it", () => {
+  assert.equal(detectFramework({ dependencies: { next: "16", react: "19" } }).name, "Next.js");
+  assert.equal(detectFramework({ devDependencies: { nuxt: "4", vite: "7" } }).name, "Nuxt");
+  assert.equal(detectFramework({ devDependencies: { "@sveltejs/kit": "2", vite: "7" } }).name, "SvelteKit");
+  assert.equal(detectFramework({ devDependencies: { vite: "7" } }).name, "Vite");
+  assert.equal(detectFramework({ dependencies: { express: "5" } }).name, "Express");
+  assert.equal(detectFramework({ dependencies: {} }), undefined);
+  assert.equal(detectFramework(undefined), undefined);
+});
+
+test("ports to try: the dev script's port, then $PORT, then the framework's, then the usual ones", () => {
+  assert.equal(scriptPort({ scripts: { dev: "next dev -p 4010" } }), 4010);
+  assert.equal(scriptPort({ scripts: { dev: "vite --port 5999" } }), 5999);
+  assert.equal(scriptPort({ scripts: { dev: "PORT=8123 node server.js" } }), 8123);
+  assert.equal(scriptPort({ scripts: { dev: "vite" } }), undefined);
+  const astro = candidatePorts({ scripts: { dev: "astro dev" }, devDependencies: { astro: "5" } }, {});
+  assert.equal(astro[0], 4321);
+  assert.equal(new Set(astro).size, astro.length, "no port twice");
+  const withEnv = candidatePorts({ scripts: { dev: "next dev -p 4010" }, dependencies: { next: "16" } }, { PORT: "7000" });
+  assert.deepEqual(withEnv.slice(0, 3), [4010, 7000, 3000]);
+});
+
+test("dev reruns on source changes, not on builds, caches, reports or editor temp files", () => {
+  for (const file of ["src/app/page.tsx", "app/routes/login.tsx", "journeys/signup.journey.ts", "server.js", "package.json"]) {
+    assert.ok(isWatchedChange(file), file);
+  }
+  for (const file of ["node_modules/x/index.js", ".next/server/app.js", "dist/cli.js", "verify-report/REPORT.md", ".git/index", "src/page.tsx~", ".svelte-kit/types.d.ts", "src/.#page.tsx"]) {
+    assert.ok(!isWatchedChange(file), file);
+  }
+  assert.ok(!isWatchedChange("out-dir/REPORT.md", "out-dir"));
+});
+
+test("journeys can live one per file, named after the file, next to or instead of journeys.config.ts", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "stillworks-journeys-"));
+  const before = process.cwd();
+  process.chdir(dir);
+  try {
+    assert.equal(hasJourneys(), false);
+    await assert.rejects(loadProject(), /No journeys yet/);
+    mkdirSync("journeys");
+    writeFileSync("journeys/sign-up.journey.ts", `import { defineJourney } from "stillworks";\nexport default defineJourney({ steps: [{ name: "Open", run: ({ page }) => page.goto("/") }] });\n`);
+    writeFileSync("journeys/README.md", "not a journey");
+    assert.equal(hasJourneys(), true);
+    const only = await loadProject();
+    assert.deepEqual(only.config.journeys.map((j) => j.name), ["sign-up"]);
+    assert.equal(only.path, undefined);
+
+    writeFileSync("journeys.config.ts", `import { defineConfig } from "stillworks";\nexport default defineConfig({ baseURL: "http://localhost:4000", journeys: [{ name: "login", steps: [{ name: "Open", run: () => {} }] }] });\n`);
+    const both = await loadProject();
+    assert.deepEqual(both.config.journeys.map((j) => j.name), ["login", "sign-up"]);
+    assert.equal(both.config.baseURL, "http://localhost:4000");
+
+    writeFileSync("journeys/login.journey.ts", `export default { steps: [{ name: "Open", run: () => {} }] };\n`);
+    await assert.rejects(loadProject(), /two journeys are called "login"/);
+    writeFileSync("journeys/login.journey.ts", `export default { name: "x" };\n`);
+    await assert.rejects(loadProject(), /export a journey with `export default defineJourney/);
+  } finally {
+    process.chdir(before);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("journey names are file names: no paths, no surprises", () => {
+  assert.equal(journeyNameFromFile("/x/journeys/checkout-flow.journey.ts"), "checkout-flow");
+  for (const ok of ["signup", "create-project", "a1"]) assert.ok(JOURNEY_NAME.test(ok), ok);
+  for (const bad of ["../evil", "Sign Up", "a/b", "", "-x", "x.ts"]) assert.ok(!JOURNEY_NAME.test(bad), bad);
+});

@@ -3,7 +3,7 @@
 Installs, in one step, what `npx stillworks init --claude` and `claude mcp add` set up by hand:
 
 - the `/verify` command: Claude runs your journeys, reads the report, fixes what broke and runs them again;
-- the stillworks MCP server, so Claude can call `check_app` and `run_journeys` by itself after a change.
+- the stillworks MCP server, so Claude can run your journeys (`run_journeys`, `check_app`) after a change, and save a journey for each flow it builds (`save_journey`).
 
 ```
 /plugin marketplace add valmirjunior2109-spec/stillworks

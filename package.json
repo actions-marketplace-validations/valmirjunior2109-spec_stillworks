@@ -1,8 +1,8 @@
 {
   "name": "stillworks",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "mcpName": "io.github.valmirjunior2109-spec/stillworks",
-  "description": "Your AI writes the code. This checks it still works. Run your critical user journeys (signup, login, checkout) in a real browser and get a bug report your coding agent can fix.",
+  "description": "The verification loop for AI coding agents. Finds your dev server, runs your user journeys (signup, login, checkout) in a real browser on every change, and hands your agent a report it can fix. CLI + MCP server.",
   "keywords": [
     "playwright",
     "e2e-testing",
@@ -18,7 +18,13 @@
     "model-context-protocol",
     "smoke-test",
     "lovable",
-    "bolt"
+    "bolt",
+    "ai-agents",
+    "verification",
+    "watch",
+    "nextjs",
+    "vite",
+    "typescript"
   ],
   "license": "MIT",
   "author": "Publishub (https://getpublishub.com)",
