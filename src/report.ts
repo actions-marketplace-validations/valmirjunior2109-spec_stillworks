@@ -109,6 +109,7 @@ function describeFailure(journey: JourneyResult, cwd: string): string[] {
   }
   const shot = step?.screenshot ?? [...journey.steps].reverse().find((s) => s.screenshot)?.screenshot;
   if (shot) lines.push(`Screenshot: ${toReportPath(shot, cwd)}`);
+  if (journey.replay) lines.push(`Replay (animated GIF of every step): ${toReportPath(journey.replay, cwd)}`);
   return lines;
 }
 
@@ -121,7 +122,7 @@ export function writeReport(result: RunResult, outDir: string, options: ReportOp
   const cwd = options.cwd ?? process.cwd();
   const portable = {
     ...result,
-    journeys: result.journeys.map((j) => ({ ...j, steps: j.steps.map((s) => ({ ...s, screenshot: s.screenshot && toReportPath(s.screenshot, cwd) })) })),
+    journeys: result.journeys.map((j) => ({ ...j, replay: j.replay && toReportPath(j.replay, cwd), steps: j.steps.map((s) => ({ ...s, screenshot: s.screenshot && toReportPath(s.screenshot, cwd) })) })),
   };
   writeFileSync(json, `${JSON.stringify(portable, null, 2)}\n`);
   return { markdown, json };

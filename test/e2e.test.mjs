@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -93,6 +93,13 @@ test("a broken signup fails the run and the report says exactly where", async ()
   assert.ok(shots.includes("signup-04-see-the-welcome-screen.png"), shots.join(", "));
   const json = JSON.parse(readFileSync(join(project, "verify-report", "report.json"), "utf8"));
   assert.equal(json.journeys.find((j) => j.name === "signup").status, "failed");
+
+  // the replay: an animated GIF of the 4 steps, only for the journey that failed
+  assert.match(report, /Replay \(animated GIF of every step\): verify-report\/replays\/signup\.gif/);
+  assert.equal(json.journeys.find((j) => j.name === "signup").replay, "verify-report/replays/signup.gif");
+  const gif = readFileSync(join(project, "verify-report", "replays", "signup.gif"));
+  assert.equal(gif.subarray(0, 6).toString("latin1"), "GIF89a");
+  assert.deepEqual(readdirSync(join(project, "verify-report", "replays")), ["signup.gif"]);
 });
 
 test("a healthy app passes, and the promo line can be turned off", async () => {
@@ -275,7 +282,7 @@ test("mcp: an agent lists the tools and runs check_app over stdio", async () => 
     send({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "check_app", arguments: { url: "http://127.0.0.1:9" } } });
 
     assert.equal((await waitFor(1)).result.serverInfo.name, "stillworks");
-    assert.deepEqual((await waitFor(2)).result.tools.map((t) => t.name), ["check_app", "run_journeys"]);
+    assert.deepEqual((await waitFor(2)).result.tools.map((t) => t.name), ["check_app", "run_journeys", "save_journey", "list_journeys"]);
     const check = (await waitFor(3)).result;
     assert.ok(!check.isError);
     assert.match(check.content[0].text, /3 of 6 pages failed/);
@@ -322,7 +329,7 @@ test("mcp --http: the same tools over Streamable HTTP, and websites can't drive 
     assert.equal(init.body.result.serverInfo.name, "stillworks");
     assert.ok(init.headers.get("mcp-session-id"));
     assert.equal((await post({ jsonrpc: "2.0", method: "notifications/initialized" })).status, 202);
-    assert.deepEqual((await post({ jsonrpc: "2.0", id: 2, method: "tools/list" })).body.result.tools.map((t) => t.name), ["check_app", "run_journeys"]);
+    assert.deepEqual((await post({ jsonrpc: "2.0", id: 2, method: "tools/list" })).body.result.tools.map((t) => t.name), ["check_app", "run_journeys", "save_journey", "list_journeys"]);
     const check = (await post({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "check_app", arguments: { url: brokenPages } } })).body.result;
     assert.ok(!check.isError);
     assert.match(check.content[0].text, /3 of 6 pages failed/);
@@ -356,4 +363,95 @@ test("mcp --http --hosted: check_app only, never localhost or a private network,
   } finally {
     child.kill();
   }
+});
+
+/** Stops a child process and waits until it has exited (Windows keeps its folder locked until then). */
+const stop = (child) =>
+  child.exitCode !== null || child.signalCode !== null ? undefined : new Promise((resolve) => (child.once("exit", resolve), child.kill()));
+
+/**
+ * A fresh project folder with the given package.json. After the test, the processes started in it are stopped
+ * first, then the folder is removed: in that order, or Windows refuses to delete it.
+ */
+function scratchProject(t, pkg = { name: "app", scripts: { dev: "next dev" }, dependencies: { next: "16.0.0" } }) {
+  const dir = mkdtempSync(join(tmpdir(), "stillworks-loop-"));
+  writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
+  const children = [];
+  t.after(async () => {
+    await Promise.all(children.map(stop));
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+  return { dir, track: (child) => (children.push(child), servers.push(child), child) };
+}
+
+const NOTE_JOURNEY = (expect) => `import { defineJourney } from "stillworks";
+export default defineJourney({
+  steps: [
+    { name: "Open notes", run: ({ page }) => page.goto("/notes") },
+    { name: "Write a note", run: ({ page }) => page.getByLabel("Note").fill("hello") },
+    { name: "Save it", run: ({ page }) => page.getByRole("button", { name: "Save note" }).click() },
+    { name: "See it confirmed", run: ({ page }) => page.getByText(${JSON.stringify(expect)}).waitFor() },
+  ],
+});
+`;
+
+test("mcp: the agent saves a journey, it's checked and run at once, and a bad one changes nothing", async (t) => {
+  const { dir, track } = scratchProject(t);
+  const port = new URL(healthy).port;
+  const child = track(spawn(process.execPath, [CLI, "mcp"], { cwd: dir, env: { ...process.env, NO_COLOR: "1", PORT: port } }));
+  const replies = new Map();
+  let buffer = "";
+  child.stdout.on("data", (chunk) => {
+    buffer += chunk;
+    for (let at = buffer.indexOf("\n"); at > -1; at = buffer.indexOf("\n")) {
+      const message = JSON.parse(buffer.slice(0, at));
+      buffer = buffer.slice(at + 1);
+      replies.set(message.id, message);
+    }
+  });
+  const call = (id, name, args) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })}\n`);
+  const result = async (id) => {
+    for (let i = 0; i < 600 && !replies.has(id); i++) await new Promise((r) => setTimeout(r, 100));
+    return replies.get(id).result;
+  };
+
+  call(1, "list_journeys", {});
+  call(2, "save_journey", { name: "notes", source: NOTE_JOURNEY("Saved!") });
+  call(3, "save_journey", { name: "notes", source: "export default {" });
+  call(4, "list_journeys", {});
+  call(5, "run_journeys", {});
+
+  assert.match((await result(1)).content[0].text, /no journeys yet/);
+  const saved = await result(2);
+  assert.ok(!saved.isError, saved.content[0].text);
+  assert.match(saved.content[0].text, /saved journeys\/notes\.journey\.ts \(journey "notes", 4 steps\)\. It passed against http:\/\/localhost:\d+/);
+  const bad = await result(3);
+  assert.equal(bad.isError, true);
+  assert.match(bad.content[0].text, /syntax error .* journeys\/notes\.journey\.ts was left as it was/s);
+  assert.equal(readFileSync(join(dir, "journeys", "notes.journey.ts"), "utf8"), NOTE_JOURNEY("Saved!"), "the working journey is kept");
+  assert.match((await result(4)).content[0].text, /- notes \(journeys\/notes\.journey\.ts\) · last run: passed/);
+  assert.match((await result(5)).content[0].text, /all 1 journey passed/);
+});
+
+test("dev: finds the running app, runs the journeys, and reruns them when a file changes", async (t) => {
+  const { dir, track } = scratchProject(t);
+  mkdirSync(join(dir, "journeys"));
+  writeFileSync(join(dir, "journeys", "notes.journey.ts"), NOTE_JOURNEY("Saved!"));
+  const child = track(spawn(process.execPath, [CLI, "dev"], { cwd: dir, env: { ...process.env, NO_COLOR: "1", PORT: new URL(healthy).port } }));
+  let out = "";
+  child.stdout.on("data", (c) => (out += c));
+  const until = async (pattern) => {
+    for (let i = 0; i < 400 && !pattern.test(out); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.match(out, pattern);
+  };
+
+  await until(/● http:\/\/localhost:\d+ · Next\.js/);
+  await until(/✓ all 1 journey passed/);
+  await until(/watching for changes/);
+  // the agent "changes the app" in a way that breaks the flow: the journey now expects text that isn't there
+  writeFileSync(join(dir, "journeys", "notes.journey.ts"), NOTE_JOURNEY("Note stored"));
+  await until(/✗ 1 of 1 journey failed/);
+  assert.match(out, /notes\s+failed at step 4\/4: "See it confirmed"/);
+  assert.match(out, /for your agent: verify-report\/REPORT\.md/);
+  assert.match(readFileSync(join(dir, "verify-report", "REPORT.md"), "utf8"), /The `notes` journey failed at step 4 of 4/);
 });

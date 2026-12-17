@@ -2,21 +2,35 @@
 
 All notable changes to stillworks. Versions follow [semver](https://semver.org/); every version is on [npm](https://www.npmjs.com/package/stillworks).
 
-## Unreleased
+## 0.3.0 (2026-12-17)
 
 ### Added
 
-- **Claude Code plugin:** `/plugin marketplace add valmirjunior2109-spec/stillworks`, then `/plugin install stillworks@stillworks`, adds the `/verify` command and the MCP server in one step ([integrations/claude-code-plugin](integrations/claude-code-plugin/README.md)). When releasing, bump the version in `integrations/claude-code-plugin/.claude-plugin/plugin.json` too (a unit test checks it).
+- **GIF replay of every failed journey:** `verify-report/replays/<journey>.gif`, one frame per step that ran (from the step screenshots), with a caption bar that turns red on the step that broke. Linked in `REPORT.md` and in `report.json` (`replay`). Uses [gifenc](https://github.com/mattdesl/gifenc) (MIT); the browser already open for the run draws the frames, so no image library is added.
 
+## 0.2.0 (2026-12-17)
+
+stillworks becomes the verification loop for AI coding agents: it finds your app, your agent writes the journeys, and every change runs them.
+
+### Added
+
+- **`npx stillworks dev`: the loop.** Finds the dev server (or waits for it), runs the journeys, then reruns them every time a file in the project changes, yours or your agent's. Ignores `node_modules`, build output, caches and the report folder. A failure prints the failed step and points to `verify-report/REPORT.md` for the agent. With no journeys yet, it runs the page checks from `check`.
+- **No more `--url` on your machine.** `run`, `check`, `dev`, the Claude Code hook and the MCP tools find the dev server by themselves: they read `package.json` for the framework (Next.js, Nuxt, Remix, React Router, SvelteKit, SolidStart, Astro, Angular, Gatsby, Create React App, Vite, NestJS, Hono, Fastify, Express, Koa), the port in your dev script and `$PORT`, and try the usual ports. `--url`, `STILLWORKS_URL` and `baseURL` still win.
+- **One journey per file:** `journeys/<name>.journey.ts` with `export default defineJourney({ steps: [...] })`, named after the file. `journeys.config.ts` is now optional; journeys from both run together.
+- **MCP `save_journey`:** the agent writes a journey for the flow it just built. stillworks checks it loads (a file that doesn't is put back as it was), runs it at once and returns the report.
+- **MCP `list_journeys`:** every journey, its steps, its file and how it did in the last run.
+- `check_app` and `run_journeys` take no URL when the app runs on this machine. The hosted server still requires a public URL and only offers `check_app`.
+- `detectFramework` and `findRunningApp` are exported for scripts.
+- **Claude Code plugin:** `/plugin marketplace add valmirjunior2109-spec/stillworks`, then `/plugin install stillworks@stillworks`, adds the `/verify` command and the MCP server in one step ([integrations/claude-code-plugin](integrations/claude-code-plugin/README.md)). When releasing, bump the version in `integrations/claude-code-plugin/.claude-plugin/plugin.json` too (a unit test checks it).
 - **`check` looks at the other links too.** After the start page and the 6 key pages, it opens up to 20 more links from the start page, 4 at a time, and fails when one answers 404 or 5xx, shows a "not found" screen (even with status 200) or keeps reloading itself. The report lists every broken one.
 - **`check` spots pages that reload forever**, and says so right away instead of timing out.
 
 ### Changed
 
+- **The Publishub line now describes Publishub Monitor,** which checks your live app every day and emails you when something new breaks (US$ 19/month). The Founding Customers offer and the "set up 1:1 by the founder" wording are gone. Same URLs and UTMs; still off with `--no-promo` or `NO_PUBLISHUB_PROMO=1`.
+- The agent rules (`AGENTS.md` section, Cursor rule, `/verify`) tell the agent to add a journey when it builds a new flow.
 - **React hydration mismatches no longer fail `check`.** React redraws the page by itself and visitors rarely notice. They're still listed with the console errors in the report.
 - "Not found" screens are matched more strictly, so an article called "How to fix 404 errors" isn't taken for one.
-- The Publishub lines in the CLI, `REPORT.md` and the README now describe what the hosted version adds over the GitHub Action you can already run for free: hourly checks on your live app, alerts, journeys set up 1:1 by the founder and no terminal or CI needed. Same URLs and UTMs; still off with `--no-promo` or `NO_PUBLISHUB_PROMO=1`.
-- The one Publishub line after `run` and `check` now depends on the result. When a journey or page failed, it says Publishub will run these journeys on every PR before deploy and links to the Founding Customers offer (`utm_source=gh_cli_fail`). When everything passed, it links to early access (`utm_source=gh_cli`). `REPORT.md` gets a matching footer (`gh_report_fail` / `gh_report`). Still one line, still off with `--no-promo` or `NO_PUBLISHUB_PROMO=1`.
 
 ## 0.1.7 (2026-11-24)
 
