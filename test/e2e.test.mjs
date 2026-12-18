@@ -451,7 +451,8 @@ test("dev: finds the running app, runs the journeys, and reruns them when a file
   // the agent "changes the app" in a way that breaks the flow: the journey now expects text that isn't there
   writeFileSync(join(dir, "journeys", "notes.journey.ts"), NOTE_JOURNEY("Note stored"));
   await until(/✗ 1 of 1 journey failed/);
-  assert.match(out, /notes\s+failed at step 4\/4: "See it confirmed"/);
-  assert.match(out, /for your agent: verify-report\/REPORT\.md/);
+  // the detail lines can arrive in a later chunk than the summary (seen on macOS)
+  await until(/notes\s+failed at step 4\/4: "See it confirmed"/);
+  await until(/for your agent: verify-report\/REPORT\.md/);
   assert.match(readFileSync(join(dir, "verify-report", "REPORT.md"), "utf8"), /The `notes` journey failed at step 4 of 4/);
 });
