@@ -102,7 +102,7 @@ These connect to the hosted server's URL (Streamable HTTP):
 https://<your-host>/mcp
 ```
 
-Deploy it yourself in a few minutes (see [Hosting the server](#hosting-the-server)), or use the one Publishub runs, once it's announced in the [README](../README.md).
+Deploy it yourself in a few minutes (see [Hosting the server](#hosting-the-server)), or use the one Pearcrow runs, once it's announced in the [README](../README.md).
 
 Then tell the agent, after a change: *"Publish, then call check_app on the published URL and fix what it reports."*
 
@@ -116,7 +116,7 @@ Each tool adds remote MCP servers in its own place, and these screens change oft
   1. **Build the Lovable app from Claude Code, Cursor or Codex** with [Lovable's own MCP server](https://docs.lovable.dev), and add stillworks next to it (local or hosted). The same agent builds in Lovable and checks the published app.
   2. **Check every change from GitHub.** Connect the project to GitHub in Lovable (it syncs every change), then add the [stillworks GitHub Action](github-actions/stillworks.yml) to that repository, pointed at your published URL. The same works for Bolt projects exported to GitHub.
 
-No MCP at all? Paste your published URL into [Publishub Check](https://getpublishub.com/check?utm_source=gh_integrations), free, and turn on the daily check from the report.
+No MCP at all? Paste your published URL into [Pearcrow Check](https://pearcrow.com/check?utm_source=gh_integrations), free, and let Pearcrow fix what it finds on your GitHub.
 
 ### What the hosted server will and won't do
 

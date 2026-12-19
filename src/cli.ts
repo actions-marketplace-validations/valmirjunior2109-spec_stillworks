@@ -41,7 +41,7 @@ Options for run and dev
       --timeout <ms>      max time per action (default: 10000)
       --channel <name>    use an installed browser instead: chrome or msedge
       --headed            show the browser
-      --no-promo          hide the one-line Publishub note (or NO_PUBLISHUB_PROMO=1)
+      --no-promo          hide the one-line Pearcrow note (or NO_PEARCROW_PROMO=1)
 
 Options for check
   -o, --out <dir>, -H, --header, --timeout, --channel, --headed, --no-promo   same as run
@@ -51,7 +51,7 @@ Options for init
       --claude --cursor --github   also add the Claude Code command, Cursor rule or GitHub Action
       --skip-install               don't install anything (the stillworks package or Chromium)
       --force                      overwrite files that already exist
-      --no-promo                   hide the one-line Publishub note (or NO_PUBLISHUB_PROMO=1)
+      --no-promo                   hide the one-line Pearcrow note (or NO_PEARCROW_PROMO=1)
 
 Options for mcp --http
       --port <n>          default: $PORT or 8787

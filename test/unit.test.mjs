@@ -65,17 +65,19 @@ test("a passing run says so and asks for nothing", () => {
   assert.doesNotMatch(md, /Fix this/);
 });
 
-test("promo line: on by default, off with --no-promo or NO_PUBLISHUB_PROMO", () => {
-  assert.ok(CLI_PROMO.includes("https://getpublishub.com/?utm_source=gh_cli#"));
-  assert.ok(CLI_FAIL_PROMO.includes("https://getpublishub.com/?utm_source=gh_cli_fail"));
+test("promo line: on by default, off with --no-promo, NO_PEARCROW_PROMO or NO_PUBLISHUB_PROMO", () => {
+  assert.ok(CLI_PROMO.includes("https://pearcrow.com/?utm_source=gh_cli#"));
+  assert.ok(CLI_FAIL_PROMO.includes("https://pearcrow.com/?utm_source=gh_cli_fail"));
   assert.equal(cliPromo(true), CLI_FAIL_PROMO);
   assert.equal(cliPromo(false), CLI_PROMO);
-  assert.ok(INIT_PROMO.includes("https://getpublishub.com/?utm_source=gh_init"));
+  assert.ok(INIT_PROMO.includes("https://pearcrow.com/?utm_source=gh_init"));
   assert.equal(shouldShowPromo(false, {}), true);
   assert.equal(shouldShowPromo(true, {}), false);
   assert.equal(shouldShowPromo(false, { NO_PUBLISHUB_PROMO: "1" }), false);
   assert.equal(shouldShowPromo(false, { NO_PUBLISHUB_PROMO: "true" }), false);
   assert.equal(shouldShowPromo(false, { NO_PUBLISHUB_PROMO: "0" }), true);
+  assert.equal(shouldShowPromo(false, { NO_PEARCROW_PROMO: "1" }), false);
+  assert.equal(shouldShowPromo(false, { NO_PEARCROW_PROMO: "0" }), true);
 });
 
 test("base URL: flag beats env beats config, and a bare host gets a scheme", () => {
