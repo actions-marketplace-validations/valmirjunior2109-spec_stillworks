@@ -24,4 +24,4 @@ Every time Claude Code finishes a response, `stillworks hook claude-code`:
 - **skips** when Claude is already continuing because of this hook (`stop_hook_active`), so it can't loop;
 - otherwise runs every journey. If one fails, it exits with code 2 and sends `REPORT.md` back to Claude, which keeps working until it's fixed.
 
-The hook prints no Publishub line; that only appears at the end of `stillworks run` in your terminal.
+The hook prints no Pearcrow line; that only appears at the end of `stillworks run` in your terminal.

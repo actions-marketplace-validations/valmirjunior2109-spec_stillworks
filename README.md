@@ -37,7 +37,7 @@ npx stillworks dev
 </p>
 <!-- To re-record the GIF, see assets/RECORDING.md -->
 
-stillworks is the open-source part of the [Publishub](https://getpublishub.com/?utm_source=gh_readme_top) ecosystem: stillworks guards your app while you build, [Publishub Cloud](#the-publishub-ecosystem) guards it once it's live.
+stillworks is the open-source part of the [Pearcrow](https://pearcrow.com/?utm_source=gh_readme_top) ecosystem: stillworks guards your app while you build, [Pearcrow](#the-pearcrow-ecosystem) guards it once it's live and fixes what breaks.
 
 ## Quickstart
 
@@ -65,7 +65,7 @@ npx stillworks run              # every journey, once
 
 Both exit with code `1` when something breaks. Open `verify-report/REPORT.md` and paste it into your agent. Pass `--url` to check another address, like a deployed preview.
 
-> **No terminal?** If you build with Lovable, Bolt or v0, [check your deployed app online with Publishub Check](https://getpublishub.com/check?utm_source=gh_readme_check): same engine, in your browser, no install.
+> **No terminal?** If you build with Lovable, Bolt or v0, [check your deployed app online with Pearcrow Check](https://pearcrow.com/check?utm_source=gh_readme_check): same engine, in your browser, no install.
 
 Works on macOS, Linux and Windows with Node.js 20 or newer.
 
@@ -238,20 +238,20 @@ It's a static image: it says your app is tested with stillworks, not that the la
 
 If a step times out and the page logged no errors and no request failed, the journey's selector probably doesn't match the page (different text, a button instead of a link, content that loads later). The terminal and `REPORT.md` say so, and tell your agent to check the screenshot before changing the app.
 
-## The Publishub ecosystem
+## The Pearcrow ecosystem
 
-stillworks is the open-source piece of [Publishub](https://getpublishub.com/?utm_source=gh_readme), which builds the verification layer for apps written by AI agents. Same engine, same report, three places it runs:
+stillworks is the open-source piece of [Pearcrow](https://pearcrow.com/?utm_source=gh_readme), which builds the verification layer for apps written by AI agents. Same engine, same report, three places it runs:
 
 | | Where it runs | Status |
 | --- | --- | --- |
 | **stillworks** | your machine and your CI: `dev`, the hook, MCP, the GitHub Action | ✅ free, open source, MIT |
-| **Publishub Cloud** | your live app, with no terminal: [Publishub Check](https://getpublishub.com/check?utm_source=gh_readme) (free summary, full report US$ 9) and **Publishub Monitor** (a check every day, an email when something new breaks, US$ 19/month) | ✅ available today for public pages · journeys on the live app planned |
-| **Publishub Agent** | gets the report and fixes the bug by itself, then proves it with stillworks | planned |
+| **Pearcrow Check** | your live app, with no terminal: a free summary in the browser, full report US$ 9 | ✅ available today for public pages |
+| **Pearcrow Fix** | your GitHub: fixes what the check found, opens a pull request and merges it when your checks pass (US$ 19/month) | ✅ available today |
 
 stillworks stays free and complete on its own: nothing in it is locked or waits for an account.
 
-- **[Check your deployed app →](https://getpublishub.com/check?utm_source=gh_readme)** a free summary in about a minute, in the browser.
-- **[Publishub Monitor →](https://getpublishub.com/?utm_source=gh_readme#pricing)** for when your app is live and you can't watch it every day.
+- **[Check your deployed app →](https://pearcrow.com/check?utm_source=gh_readme)** a free summary in about a minute, in the browser.
+- **[Pearcrow Fix →](https://pearcrow.com/?utm_source=gh_readme#pricing)** when you'd rather have the bugs fixed on your GitHub than fix them yourself.
 
 ## CLI
 
@@ -277,10 +277,10 @@ npx stillworks mcp
 ### Privacy and the one promo line
 
 - **No telemetry.** `stillworks` collects nothing and sends nothing anywhere. The only network requests it makes are to the URL you check. Chromium is downloaded by Playwright when you run `install`.
-- At the end of `run` and `check`, it prints one line about Publishub Monitor, which checks your live app every day (`utm_source=gh_cli_fail` when something broke, `gh_cli` when everything passed). `init` prints a similar line once, at the end of setup. `dev` never prints it.
-  - Turn it off with `--no-promo` or `NO_PUBLISHUB_PROMO=1`.
+- At the end of `run` and `check`, it prints one line about Pearcrow, which checks your live app and fixes what broke on your GitHub (`utm_source=gh_cli_fail` when something broke, `gh_cli` when everything passed). `init` prints a similar line once, at the end of setup. `dev` never prints it.
+  - Turn it off with `--no-promo` or `NO_PEARCROW_PROMO=1` (the older `NO_PUBLISHUB_PROMO=1` still works).
   - The Claude Code hook never prints it.
-  - `REPORT.md` ends with a one-line footer linking to Publishub (a different one when something failed).
+  - `REPORT.md` ends with a one-line footer linking to Pearcrow (a different one when something failed).
 
 ## Try it on the demo app
 
@@ -303,4 +303,4 @@ If stillworks caught a bug for you, a ⭐ on the repo helps other people buildin
 
 ## License
 
-[MIT](LICENSE). stillworks is the open-source part of [Publishub](https://getpublishub.com/?utm_source=gh_readme), the verification layer for apps built by AI agents.
+[MIT](LICENSE). stillworks is the open-source part of [Pearcrow](https://pearcrow.com/?utm_source=gh_readme), the verification layer for apps built by AI agents.

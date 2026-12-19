@@ -1,6 +1,6 @@
 name: "stillworks: user journey checks"
 description: "Runs signup, login and checkout in a real browser after every change and writes a report your AI agent can fix."
-author: "Publishub"
+author: "Pearcrow"
 branding:
   icon: check-circle
   color: purple

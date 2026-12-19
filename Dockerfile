@@ -13,7 +13,7 @@ FROM mcr.microsoft.com/playwright:v1.65.0-noble
 WORKDIR /app
 ENV NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
-    NO_PUBLISHUB_PROMO=1 \
+    NO_PEARCROW_PROMO=1 \
     PORT=8787
 
 COPY package.json package-lock.json tsconfig.json ./

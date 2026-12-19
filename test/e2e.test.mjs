@@ -27,7 +27,7 @@ function startDemo(...args) {
 
 function cli(args, { env = {}, input } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [CLI, ...args], { cwd: project, env: { ...process.env, NO_COLOR: "1", NO_PUBLISHUB_PROMO: "", ...env } });
+    const child = spawn(process.execPath, [CLI, ...args], { cwd: project, env: { ...process.env, NO_COLOR: "1", NO_PUBLISHUB_PROMO: "", NO_PEARCROW_PROMO: "", ...env } });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (c) => (stdout += c));
@@ -69,7 +69,7 @@ test("init creates the example config and ignores the report folder", async () =
   assert.ok(!existsSync(join(project, "node_modules")), "--skip-install installs nothing");
   const again = await cli(["init", "--skip-install", "--no-promo"]);
   assert.match(again.stdout, /already exists/);
-  assert.doesNotMatch(again.stdout, /getpublishub/);
+  assert.doesNotMatch(again.stdout, /pearcrow\.com/);
 });
 
 test("a broken signup fails the run and the report says exactly where", async () => {
@@ -113,11 +113,11 @@ test("a healthy app passes, and the promo line can be turned off", async () => {
   const flag = await cli(["run", "--url", healthy, "--no-promo", "--journey", "login"]);
   assert.equal(flag.code, 0, flag.stdout);
   assert.doesNotMatch(readFileSync(join(project, "verify-report", "REPORT.md"), "utf8"), /tested%20with-stillworks/, "--no-promo hides the badge");
-  assert.doesNotMatch(flag.stdout, /getpublishub/);
+  assert.doesNotMatch(flag.stdout, /pearcrow\.com/);
   assert.match(flag.stdout, /All 1 journey passed/);
 
-  const env = await cli(["run", "--url", healthy, "-j", "login"], { env: { NO_PUBLISHUB_PROMO: "1" } });
-  assert.doesNotMatch(env.stdout, /getpublishub/);
+  const env = await cli(["run", "--url", healthy, "-j", "login"], { env: { NO_PEARCROW_PROMO: "1" } });
+  assert.doesNotMatch(env.stdout, /pearcrow\.com/);
 });
 
 test("setup problems exit 2 with a plain explanation", async () => {
@@ -158,7 +158,7 @@ test("Claude Code hook: blocks with the report, then stays quiet until files cha
   assert.equal(first.code, 2, first.stderr);
   assert.match(first.stderr, /a user journey broke/);
   assert.match(first.stderr, /The `signup` journey failed/);
-  assert.doesNotMatch(first.stdout, /getpublishub/);
+  assert.doesNotMatch(first.stdout, /pearcrow\.com/);
 
   const unchanged = await cli(["hook", "claude-code"], { env, input: "{}" });
   assert.equal(unchanged.code, 0, "nothing changed since the last check");
